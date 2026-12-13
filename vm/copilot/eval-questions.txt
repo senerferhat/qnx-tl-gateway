@@ -1,0 +1,32 @@
+normal|Is the node healthy?
+normal|Were any frames lost in this window?
+normal|Did the board restart recently?
+normal|Is there noise on the serial cable?
+normal|How many frames arrived in the window?
+normal|Should I worry about anything right now?
+normal|Is the input link up?
+normal|Give me a one-line status for the shift log.
+crc|What happened in the last window?
+crc|Are there CRC errors?
+crc|Is the cable noisy?
+crc|Did we lose data because of the errors?
+crc|What should I check first?
+crc|Is the node healthy?
+crc|How many frames were bad in the window?
+crc|Did the board restart?
+reset|What happened in the last window?
+reset|Did the board restart?
+reset|Why did the board restart?
+reset|Were frames lost across the restart?
+reset|Is the node healthy?
+reset|What should I check?
+reset|How many alarms were raised?
+reset|Is the sequence still continuous?
+stall|What happened in the last window?
+stall|Is data still arriving?
+stall|Is the input stalled?
+stall|Is the node healthy?
+stall|What should I check?
+stall|Did the board restart?
+stall|Were frames lost?
+stall|Is the serial port broken?

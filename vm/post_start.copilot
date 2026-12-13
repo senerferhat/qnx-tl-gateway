@@ -1,0 +1,7 @@
+#!/bin/sh
+# tl_copilot VM gate case (an earlier development branch). Run by scripts/copilot-vm.ps1 -Smoke (marker COPILOT_RC=0, end COPILOT_END).
+# The body is vm/copilot/gate.sh (copied verbatim; mkqnximage mangles '\' continuations in this snippet). It runs at
+# priority 60 (on -p, com.qnx.doc.neutrino.utilities/topic/o/on.md) so the starvation burners (priority 15) cannot stop it.
+echo "COPILOT_BEGIN"
+on -p 60 sh /data/var/app/copilot/gate.sh
+echo "COPILOT_END"

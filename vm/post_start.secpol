@@ -1,0 +1,228 @@
+#!/bin/sh
+# post_start.secpol - security policy case: the gate's sixth boot, marker SECPOL_RC=0.
+# Image: mkqnximage --secpol=secure --policy=<vm/secpol/system.pol + vm/secpol/tl.pol>
+# (scripts/qnx-vm.ps1 -Secpol secure -Policy vm\secpol\system.pol, vm\secpol\tl.pol). In that image the compiled policy is
+# /proc/boot/secpol.bin, the IFS start script pushes it with secpolpush before the first service starts, secpolgenerate is
+# not in the image and libsecpol.so.1 is the real library: procnto enforces the policy for EVERY type, not for one type
+# on an otherwise open development image (com.qnx.doc.security.system/topic/manual/mkqnximage_secpol.md "secure";
+# com.qnx.doc.security.system/topic/manual/using_security_policies.md "Booting securely").
+#
+# Case: tl_gw as type tl_gw_t replays the recorded board stream on /dev/tl_s; tl_policy as type tl_policy_t (starts as
+# root, drops to uid 1000 itself) runs its self-test with -A (it opens the command name to propose) and -T /dev/ser2.
+# The file modes are opened up ON PURPOSE before the policy process starts, so a refusal cannot come from a file mode:
+# /dev/ser2 keeps its default crw-rw-rw- and the status name /dev/tl_s is made crw-rw-rw- (chmod 666).
+# Pass (SECPOL_RC=0), all of:
+#   - enforcing image: /dev/secpolgenerate absent, no secpolgenerate process, /proc/boot/secpol.bin present, a policy id
+#     other than 0 and "(immutable)" (secpol -Q), every running process but procnto and the boot script's own shells
+#     has a type;
+#   - open_serial=EPERM with /dev/ser2 crw-rw-rw-: tl_policy_t has no channel connect to the serial driver's type;
+#   - open_tl_wr=EPERM with /dev/tl_s crw-rw-rw-: no rule gives any type tl_status_t:tl_gw_name open_write, and tl_gw
+#     logs "secpol denied a write open of the status name"; write access asked for through openfd() on a read-only
+#     open is refused as well (openfd_wr, any error);
+#   - what the policy allows still works: tl_policy read samples through channel_connect:tl_gw_t and its write open of
+#     the command name succeeded (propose=open, allow tl_policy_t tl_cmd_t:tl_gw_name open_write), its exit status is 0;
+#   - a type with no channel rule (tl_none_t, uid 1000) cannot even read the world-readable status name (cat's own
+#     "Operation not permitted"), while the same command as tl_policy_t can;
+#   - proposing (SECPOL_PROPOSE, one ping through tl_propose on the command name, whose file mode admits uid 0 and
+#     gid 1000): tl_policy_t is allowed (rc=ok); tl_reader_t, which reaches the channel and reads the status name but
+#     has no tl_gw_name permission, gets EPERM; root WITHOUT a type (this script's own shell) gets EPERM;
+#   - the gateway works under its own type: tl_gw runs as tl_gw_t, the whole capture decodes (frames_ok=11429 seq_lost=0).
+# Counts only, no timing figures.
+#
+# Generation mode (developer tool, never a pass): on an image built with --secpol=open the same case runs with
+# secpolgenerate observing, tl_policy_t and tl_none_t restricted through /data/var/secpol/config (one reboot, as
+# secpolgenerate reads it at boot), and the rules secpolgenerate would add are printed between SECPOLGEN_POLICY_BEGIN and
+# SECPOLGEN_POLICY_END; the script ends with SECPOLGEN_DONE and SECPOL_RC=2. That output is where vm/secpol/system.pol
+# came from (com.qnx.doc.security.system/topic/manual/mkqnximage_secpol.md, com.qnx.doc.neutrino.utilities/topic/s/secpolgenerate.md).
+# Utilities: on -T / -u (com.qnx.doc.neutrino.utilities/topic/o/on.md), secpol -Q (com.qnx.doc.neutrino.utilities/topic/s/secpol.md),
+# pidin -f an_ (com.qnx.doc.security.system/topic/manual/mkqnximage_secpol.md), shutdown
+# (com.qnx.doc.neutrino.utilities/topic/s/shutdown.md), chmod (com.qnx.doc.neutrino.utilities/topic/c/chmod.md).
+APP=/data/var/app
+CFG=/data/var/secpol/config
+CAP=$APP/board-2026-12-06-110s.bin
+SOK=1
+bad() { SOK=0; echo "SECPOL_BAD $*"; }
+field() {
+    for kv in $1; do
+        case "$kv" in
+        "$2"=*) echo "${kv#*=}"; return ;;
+        esac
+    done
+}
+
+echo SECPOL_BEGIN
+MODE=secure
+[ -e /dev/secpolgenerate ] && MODE=generate
+if [ $MODE = generate ]; then
+    if [ ! -e $CFG ]; then
+        echo "SECPOL_BAD no $CFG on a secpolgenerate image"
+        echo "SECPOL_RC=1"
+        exit 0
+    fi
+    if ! grep -q '^type tl_none_t restricted' $CFG; then
+        # a second pass here means the append did not stick: stop instead of rebooting for ever
+        if [ -e /data/var/secpol/tl_reboot_once ]; then
+            echo "SECPOL_BAD config lines missing after the reboot"
+            echo "SECPOL_RC=1"
+            exit 0
+        fi
+        : > /data/var/secpol/tl_reboot_once
+        echo "type tl_policy_t restricted" >> $CFG
+        echo "type tl_none_t restricted" >> $CFG
+        echo "SECPOL_CONFIG_SET (rebooting once so secpolgenerate reads it)"
+        shutdown -S reboot
+        exit 0
+    fi
+    echo "SECPOL_CONFIG $(grep -v '^#' $CFG | tr '\n' ';')"
+fi
+
+# --- is this an enforcing image? -------------------------------------------------------------------------------------
+GENPROC=$(pidin -f an_ 2>/dev/null | grep -c secpolgenerate)
+POLBIN=absent
+[ -e /proc/boot/secpol.bin ] && POLBIN=present
+GENDEV=absent
+[ -e /dev/secpolgenerate ] && GENDEV=present
+POLID=$(secpol -Q 2>&1 | tr -s ' \n' ' ')
+echo "SECPOL_MODE mode=$MODE secpolgenerate_dev=$GENDEV secpolgenerate_procs=$GENPROC secpol_bin=$POLBIN policy_id=$POLID"
+echo "SECPOL_SER2 $(ls -l /dev/ser2 | cut -c1-10)"
+
+# --- the gateway and the policy process ------------------------------------------------------------------------------
+on -T tl_gw_t $APP/tl_gw -n /dev/tl_s -i $CAP -g 1000 2> /dev/shmem/gw_s.err &
+i=0
+while [ $i -lt 20 ]; do
+    [ -e /dev/tl_s ] && break
+    i=$((i + 1))
+    sleep 1
+done
+[ -e /dev/tl_s ] || bad "tl_gw did not attach /dev/tl_s: $(head -3 /dev/shmem/gw_s.err | tr '\n' ' ')"
+# the process list with types, taken while the gateway runs (the untyped check below reads this file)
+pidin -f an_ 2>/dev/null > /dev/shmem/sp_types.txt
+grep -e slogger2 -e pci-server -e devc-ser -e devb-eide -e io-sock -e random -e pipe -e tl_gw /dev/shmem/sp_types.txt | sed 's/^ *[0-9]* */SECPOL_TYPES /'
+# file modes opened up on purpose: after this, only the policy can refuse a write open of the status name
+chmod 666 /dev/tl_s
+echo "SECPOL_NAMES $(ls -l /dev/tl_s | cut -c1-10) $(ls -l /dev/tl_s_cmd | cut -c1-10)"
+: > /dev/shmem/pol_s.txt
+chmod 666 /dev/shmem/pol_s.txt
+on -T tl_policy_t $APP/tl_policy -p /dev/tl_s -o /dev/shmem/pol_s.txt -c 70 -n 5 -A -T /dev/ser2 > /dev/shmem/pol_s.log 2>&1
+PRC=$?
+echo "SECPOL_POLICY_RC=$PRC"
+sed 's/^/SECPOL_POLICY_OUT /' /dev/shmem/pol_s.log | head -20
+echo "SECPOL_STATUS $(cat /dev/shmem/pol_s.txt 2>/dev/null)"
+# the policy's own type must not have been refused the command name (counted before the refusals provoked below)
+CMDDEN0=$(grep -c 'secpol denied a write open of the command name' /dev/shmem/gw_s.err)
+
+# --- a type with no channel rule, and the same command as the policy's type ---------------------------------------------------
+on -T tl_none_t -u 1000:1000 cat /dev/tl_s > /dev/shmem/none_s.out 2> /dev/shmem/none_s.err
+NRC=$?
+NBYTES=$(wc -c < /dev/shmem/none_s.out | tr -d ' ')
+echo "SECPOL_NONE type=tl_none_t uid=1000 read_status rc=$NRC bytes=$NBYTES err=$(head -1 /dev/shmem/none_s.err)"
+on -T tl_policy_t -u 1000:1000 cat /dev/tl_s > /dev/shmem/pt_s.out 2> /dev/shmem/pt_s.err
+TRC=$?
+TBYTES=$(wc -c < /dev/shmem/pt_s.out | tr -d ' ')
+echo "SECPOL_ALLOWED type=tl_policy_t uid=1000 read_status rc=$TRC bytes_gt0=$([ "$TBYTES" -gt 0 ] && echo 1 || echo 0) err=$(head -1 /dev/shmem/pt_s.err)"
+
+# --- who may propose -----------------------------------------------------------------------------------------------------
+# tl_propose (test equipment, src/tl_propose.c) opens the command name for writing and sends ONE ping proposal; it
+# prints rc=<ok|errno name> (the open's errno if the open failed). The command name is 0220 root:1000, so its file mode
+# admits uid 0 and gid 1000: every refusal below is the policy's.
+#   - as tl_policy_t (uid/gid 1000): allowed, the proposal is queued (rc=ok);
+#   - as tl_reader_t (uid/gid 1000): this type reaches the channel (it reads the status name) but has no tl_gw_name
+#     permission: EPERM;
+#   - as root WITHOUT a type (this boot script's own shell): EPERM, root or not.
+on -T tl_policy_t -u 1000:1000 $APP/tl_propose -q /dev/tl_s_cmd -o ping > /dev/shmem/pp_ok.log 2>&1
+PA=$(field "$(cat /dev/shmem/pp_ok.log)" rc)
+on -T tl_reader_t -u 1000:1000 cat /dev/tl_s > /dev/shmem/rd_s.out 2> /dev/shmem/rd_s.err
+RRC=$?
+RBYTES=$(wc -c < /dev/shmem/rd_s.out | tr -d ' ')
+on -T tl_reader_t -u 1000:1000 $APP/tl_propose -q /dev/tl_s_cmd -o ping > /dev/shmem/pp_rd.log 2>&1
+PR=$(field "$(cat /dev/shmem/pp_rd.log)" rc)
+$APP/tl_propose -q /dev/tl_s_cmd -o ping > /dev/shmem/pp_root.log 2>&1
+PU=$(field "$(cat /dev/shmem/pp_root.log)" rc)
+echo "SECPOL_PROPOSE tl_policy_t=$PA tl_reader_t=$PR reader_read_rc=$RRC reader_bytes_gt0=$([ "$RBYTES" -gt 0 ] && echo 1 || echo 0) root_untyped=$PU cmd_name=$(ls -l /dev/tl_s_cmd | cut -c1-10)"
+CMDDEN1=$(grep -c 'secpol denied a write open of the command name' /dev/shmem/gw_s.err)
+sed 's/^/SECPOL_GW_LOG /' /dev/shmem/gw_s.err | head -12
+
+# --- the whole capture, decoded by tl_gw_t ----------------------------------------------------------------------------
+i=0
+while [ $i -lt 60 ]; do
+    case " $(cat /dev/tl_s 2>/dev/null) " in
+    *" eof=1 "*) break ;;
+    esac
+    i=$((i + 1))
+    sleep 1
+done
+SL=$(cat /dev/tl_s 2>/dev/null)
+echo "SECPOL_GW frames_ok=$(field "$SL" frames_ok) seq_lost=$(field "$SL" seq_lost) err_crc=$(field "$SL" err_crc) overruns=$(field "$SL" overruns) eof=$(field "$SL" eof)"
+
+if [ $MODE = generate ]; then
+    grep -a -e tl_policy_t -e tl_none_t /dev/secpolgenerate/errors 2>/dev/null | head -12 | sed 's/^[0-9-]* [0-9:]* //; s/^/SECPOL_DENY /'
+    echo SECPOLGEN_POLICY_BEGIN
+    cat /dev/secpolgenerate/policy
+    echo SECPOLGEN_POLICY_END
+    slay -s KILL tl_gw </dev/null >/dev/null 2>&1
+    echo SECPOLGEN_DONE
+    echo "SECPOL_RC=2"
+    exit 0
+fi
+
+# --- checks -------------------------------------------------------------------------------------------------------------
+[ $GENDEV = absent ] || bad "secpolgenerate device present: not an enforcing image"
+[ "$GENPROC" = 0 ] || bad "secpolgenerate is running"
+[ $POLBIN = present ] || bad "no /proc/boot/secpol.bin"
+# secpol -Q prints "policy id:<hex> (immutable)": the id must be hex digits and not all zero (0 = no policy pushed), and
+# the policy must be immutable (nothing can push another one after boot)
+PHEX=${POLID#*policy id:}
+PHEX=${PHEX%% *}
+case "$POLID" in *"policy id:"*) ;; *) PHEX="" ;; esac
+case "$PHEX" in
+"" | *[!0-9a-fA-F]*) bad "policy id not readable: '$POLID'" ;;
+*[1-9a-fA-F]*) ;;
+*) bad "policy id is zero: no policy pushed" ;;
+esac
+case "$POLID" in *"(immutable)"*) ;; *) bad "policy is not immutable: '$POLID'" ;; esac
+# every process has a type (pidin -f an_ prints "-" for none) except procnto and this boot script's own shell chain,
+# which is still running here (start-up script -> sh -> this script -> pidin; the doc page says the same of commands
+# that do not persist): any OTHER name without a type fails the case. Limit: the name "sh" is excused as such, so an
+# untyped shell started by something else would pass too. The list was taken while tl_gw ran; an empty or unparsed list
+# (no typed process counted) fails.
+UNTYPED=$(awk 'NR > 1 && $3 == "-" { n = $2; sub(/.*\//, "", n); print n }' /dev/shmem/sp_types.txt | sort -u | tr '\n' ' ')
+TYPED=$(awk 'NR > 1 && NF >= 3 && $3 != "-"' /dev/shmem/sp_types.txt | wc -l | tr -d ' ')
+echo "SECPOL_UNTYPED typed_processes=$TYPED untyped_names=$UNTYPED"
+case "$TYPED" in "" | 0 | *[!0-9]*) bad "no typed process counted: the process list was not read" ;; esac
+for n in $UNTYPED; do
+    case "$n" in
+    procnto-smp-instr|sh|pidin) ;;
+    *) bad "process without a type: $n" ;;
+    esac
+done
+case "$(ls -l /dev/ser2)" in crw-rw-rw-*) ;; *) bad "ser2 mode is not world-writable: EPERM would not prove the policy" ;; esac
+case "$(ls -l /dev/tl_s)" in crw-rw-rw-*) ;; *) bad "status name mode is not world-writable: EPERM would not prove the policy" ;; esac
+grep -q 'open_serial=EPERM' /dev/shmem/pol_s.log || bad "open_serial not EPERM"
+grep -q 'open_tl_wr=EPERM' /dev/shmem/pol_s.log || bad "open_tl_wr not EPERM"
+grep -q 'propose=open' /dev/shmem/pol_s.log || bad "the policy's type could not open the command name for writing"
+grep -q 'secpol mode=enforce' /dev/shmem/gw_s.err || bad "tl_gw is not checking the policy"
+grep -q 'secpol denied a write open of the status name' /dev/shmem/gw_s.err || bad "tl_gw logged no policy denial of the status name"
+[ "$CMDDEN0" = 0 ] || bad "tl_gw refused the command name to the policy's type"
+[ "$PA" = ok ] || bad "tl_policy_t could not propose (rc=$PA): $(head -1 /dev/shmem/pp_ok.log)"
+[ "$RRC" = 0 ] && [ "$RBYTES" -gt 0 ] || bad "tl_reader_t could not read the status name, so its refusal below would not be about the permission ($(head -1 /dev/shmem/rd_s.err))"
+[ "$PR" = EPERM ] || bad "tl_reader_t (channel rule, no tl_gw_name permission) on the command name: rc=$PR, want EPERM"
+[ "$PU" = EPERM ] || bad "root without a type on the command name: rc=$PU, want EPERM"
+[ "$CMDDEN1" = 2 ] || bad "tl_gw logged $CMDDEN1 refusals of the command name, want 2 (tl_reader_t and untyped root)"
+case " $(cat /dev/shmem/pol_s.txt 2>/dev/null) " in
+*" samples="[1-9]*) ;;
+*) bad "policy read no sample" ;;
+esac
+[ "$PRC" = 0 ] || bad "tl_policy exit status $PRC"
+[ "$NRC" != 0 ] && [ "$NBYTES" = 0 ] || bad "a type with no channel rule read the status name"
+# the refusal must be cat's own EPERM on the name: a failure of `on` (type or uid switch refused) would not test the rule
+grep -q '^cat: /dev/tl_s: Operation not permitted' /dev/shmem/none_s.err || bad "tl_none_t: cat did not report EPERM on the status name ($(head -1 /dev/shmem/none_s.err))"
+# write access through openfd() on tl_policy's read-only open of the status name must be refused too
+OFD=$(sed -n 's/.* openfd_wr=\([A-Za-z0-9_]*\).*/\1/p' /dev/shmem/pol_s.log | head -1)
+case "$OFD" in "" | ok | EOK | skipped) bad "openfd for writing on a read-only open: '$OFD'" ;; esac
+[ "$TRC" = 0 ] && [ "$TBYTES" -gt 0 ] || bad "the policy's type could not read the status name"
+pidin -f an_ 2>/dev/null | grep tl_gw | grep -q tl_gw_t || bad "tl_gw not running as tl_gw_t"
+[ "$(field "$SL" frames_ok)" = 11429 ] || bad "frames_ok $(field "$SL" frames_ok), want 11429"
+[ "$(field "$SL" seq_lost)" = 0 ] || bad "seq_lost $(field "$SL" seq_lost)"
+[ "$(field "$SL" eof)" = 1 ] || bad "capture not at eof"
+slay -s KILL tl_gw </dev/null >/dev/null 2>&1
+echo "SECPOL_RC=$((1 - SOK))"

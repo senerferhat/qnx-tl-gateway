@@ -1,0 +1,229 @@
+# tl_copilot VM gate case in the clean-clone gate (./gate.ps1 -Copilot on a fresh clone of an earlier development branch at fed24d6, the merged tree), 2026-12-08, copilot VM (KVM). COPILOT VM PASSED, GATE PASSED.
+# Console excerpt from output/qemu.out, COPILOT_BEGIN..COPILOT_END, unedited (counts only; llama's stderr is discarded). This tree still had the pre-merge guard case (COPILOT_GUARD_SIM, /dev/tl 0464); the /dev/tl_cmd case of 505f2cc is copilot run 8.
+COPILOT_BEGIN
+COPILOT_ROOTONLY_BEFORE /dev/ser1 666 0
+crw-------  1 root root 3,   1 2026-12-08 17:49 /dev/ser1
+COPILOT_ROOTONLY_BEFORE /dev/ser2 666 0
+crw-------  1 root root 3,   2 2026-12-08 17:49 /dev/ser2
+COPILOT_ROOTONLY ser_devices=2 mode600_uid0=2
+tl_rx: start pid=339988 ring=/tl_ring_cp taken=0 producer_restarts=0 consumed=0 heartbeat=0
+STREAM_START frames_ok=74 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=52152 last_seq=52225 sync_discarded=17 alarms=0 sender_restarts=0 reset_cause=- prev_fault=- overruns=0 restarts_resumed=0 pid=356373 input_err=0 eof=0 input_stall=0 guard=off proposals=0 accepted=0 cmd_written=0 frames_written=0 write_err=0 acked=0 ack_not_applied=0 acks_stale=0 retries=0 node_unresponsive=0 reboots_seen=0 reboots_cancelled=0 acks_dropped=0 input_alive=1 rej_opcode=0 rej_arg=0 rej_rate=0 rej_safe_rate=0 rej_reboot_talking=0 rej_reboot_alarm=0 rej_reboot_rate=0 rej_busy=0 rej_queue_full=0 rej_no_downlink=0 rej_reboot_blind=0 devctl_bad=0 node_mode=-1 node_period_ms=-1 node_rx_bad=-1 last_verdict=- rx_restarts=0 bat_frames=0 bat_mv=0 bat_ma=0 bat_soc=0 bat_temp_cdeg=0 bat_alarm_bits=0x0000 bat_alarm_edges=0 bat_bad=0 ring_wakes_bell=2 ring_wakes_deadline=0 guard_resumes=0 inflight_dropped=0 guard_restore=none guard_save_err=0
+COPILOT_HARDEN prio=1 uid=1100 gid=1100 abilities=denied+locked
+COPILOT_NOWRITE checked=3 writable=0
+COPILOT_DENY prio70=EPERM prio200=EPERM prio_now=1 ser2_write=EACCES tl_write=EACCES llm_write=EACCES
+COPILOT_FAILCLOSED case=ser rc=4 want=4 COPILOT_HARDEN_FAIL step=write_access path=/dev/ser1 COPILOT_NOWRITE checked=3 writable=1 
+COPILOT_FAILCLOSED case=extra_missing rc=4 want=4 COPILOT_HARDEN_FAIL step=write_access path=/tmp/cp_later_fifo COPILOT_NOWRITE checked=4 writable=1 
+COPILOT_GUARD_SIM tl=464 0 1000
+COPILOT_FAILCLOSED case=guard_other_gid rc=0 want=0 COPILOT_NOWRITE checked=3 writable=0 
+COPILOT_FAILCLOSED case=guard_same_gid rc=4 want=4 COPILOT_HARDEN_FAIL step=write_access path=/dev/tl COPILOT_NOWRITE checked=3 writable=1 
+COPILOT_FAILCLOSED case=extra rc=4 want=4 COPILOT_HARDEN_FAIL step=write_access path=/tmp/cp_downlink COPILOT_NOWRITE checked=4 writable=1 
+COPILOT_FAILCLOSED case=extra_rootonly rc=0 want=0 COPILOT_NOWRITE checked=4 writable=0 
+COPILOT_DEVICES_AFTER tl=444 0 0 ser=600 0
+COPILOT_KILL_GONE polls=6
+COPILOT_KILL copilot=765974 child=782360 frames_before=345 frames_after=960 seq_lost=0 alarms=0
+COPILOT_INVERSION bursts=10 frames_before=1115 frames_after=3424 seq_lost=0 alarms=0 input_stall=0
+COPILOT_BURNERS pids=2002967,2002969 prio=15
+   49157   1 proc/boot/devc-ser8250         1r RECEIVE        1                           
+   49157   2 proc/boot/devc-ser8250       254i INTR                                       
+   49157   3 proc/boot/devc-ser8250       254i INTR                                       
+   65544   1 proc/boot/devb-eide           10r SIGWAITINFO                                
+   65544   2 proc/boot/devb-eide           21r RECEIVE        1                           
+   65544   3 proc/boot/devb-eide          254i INTR                                       
+   65544   4 proc/boot/devb-eide           21r RECEIVE        2                           
+   65544   5 proc/boot/devb-eide          254i INTR                                       
+   65544   6 proc/boot/devb-eide           21r RECEIVE        4                           
+   65544   7 proc/boot/devb-eide           10r RECEIVE        5                           
+   65544   8 proc/boot/devb-eide           10r RECEIVE        6                           
+   65544   9 proc/boot/devb-eide           10r RECEIVE        3                           
+   65544  10 proc/boot/devb-eide           10r RECEIVE        3                           
+   65544  11 proc/boot/devb-eide           10r RECEIVE        3                           
+   65544  12 proc/boot/devb-eide           10r RECEIVE        3                           
+   65544  13 proc/boot/devb-eide           10r RECEIVE        3                           
+   65544  14 proc/boot/devb-eide           60r RECEIVE        3                           
+   65544  15 proc/boot/devb-eide            1r READY                                      
+   65544  16 proc/boot/devb-eide           15r RECEIVE        3                           
+  339988   1 data/var/app/tl_rx            70r NANOSLEEP                                  
+  356373   1 data/var/app/tl_gw             1r RECEIVE        1                           
+  356373   2 data/var/app/tl_gw            70r SEM            f80000589c531064            
+  356373   3 data/var/app/tl_gw            71f CONDVAR        (0x1467735600)              
+ 1966102   1 data/var/app/tl_copilot        1r REPLY          135178                      
+ 1978392   1 ata/var/llm/llama-completion   1r REPLY          1                           
+ 1978392   2 ata/var/llm/llama-completion   1r CONDVAR        (0x5c4a41785c)              
+COPILOT_STARVE copilot_out_before=236 copilot_out_after=236 thread_samples=15 running=0 not_prio1=0 frames_before=3684 frames_after=4834 seq_lost=0 alarms=0
+COPILOT_STARVE_RESUMED
+COPILOT_HARDEN prio=1 uid=1100 gid=1100 abilities=denied+locked
+COPILOT_NOWRITE checked=3 writable=0
+COPILOT_DENY prio70=EPERM prio200=EPERM prio_now=1 ser2_write=EACCES tl_write=EACCES llm_write=EACCES
+COPILOT_CHILD pid=1978392 prio=1
+COPILOT_LLM exit=0 answer_bytes=292
+COPILOT_ANSWER_BEGIN question="Is the node healthy?"
+health: ok [verified]
+counters:
+  frames_ok (window) = 3426 [REJECTED: cannot be checked, the counter is not available; removed]
+  seq_lost (window) = 0 [REJECTED: cannot be checked, the counter is not available; removed]
+what to check:
+  cable_noise [REJECTED: needs a frame error (err_*) in the window, the counters show none; removed]
+  frame_loss [REJECTED: needs seq_lost, seq_unexpected or overruns in the window, the counters show none; removed]
+  serial_port [REJECTED: needs input_err or input_stall now, the counters show none; removed]
+note (model text, sentence by sentence):
+  "Frames were lost after CRC errors" [REJECTED: says 'lost' but the counters show no lost frames; removed]
+  "The board did not restart" [verified]
+COPILOT_ANSWER_END
+COPILOT_VERIFY verified=2 corrected=0 rejected=6 unchecked=0 source=llm whole_rejected=0
+COPILOT_HARDEN prio=1 uid=1100 gid=1100 abilities=denied+locked
+COPILOT_NOWRITE checked=3 writable=0
+COPILOT_DENY prio70=EPERM prio200=EPERM prio_now=1 ser2_write=EACCES tl_write=EACCES llm_write=EACCES
+COPILOT_ANSWER_BEGIN question="Is the node healthy?"
+health: ok [CORRECTED: the model said critical]
+counters:
+  err_crc (window) = 0 [CORRECTED: the model said 3]
+  seq_lost (total) = 0 [CORRECTED: the model said 5]
+  claim 'temperature' = 41 [REJECTED: not a /dev/tl counter; removed]
+  alarms (total) = 0 [verified]
+  input_stall (total) = 0 [verified]
+what to check:
+  board_reset [REJECTED: needs a sender restart in the window, the counters show none; removed]
+  cable_noise [REJECTED: needs a frame error (err_*) in the window, the counters show none; removed]
+  Nothing to check (none) [verified: health ok]
+note (model text, sentence by sentence):
+  "The board restarted" [REJECTED: says 'restarted' but the counters show no sender restart; removed]
+  "Frames were lost" [REJECTED: says 'lost' but the counters show no lost frames; removed]
+  "Watch the cable" (not checked: no counter keyword)
+COPILOT_ANSWER_END
+COPILOT_VERIFY verified=3 corrected=3 rejected=5 unchecked=1 source=file whole_rejected=0
+tl_rx: eof write_pos=194310 overruns=0 overrun_bytes=0
+COPILOT_HARDEN prio=1 uid=1100 gid=1100 abilities=denied+locked
+COPILOT_NOWRITE checked=3 writable=0
+COPILOT_DENY prio70=EPERM prio200=EPERM prio_now=1 ser2_write=EACCES tl_write=EACCES llm_write=EACCES
+COPILOT_CHILD pid=3293207 prio=1
+COPILOT_LLM exit=0 answer_bytes=279
+COPILOT_ANSWER_BEGIN question="Is the node healthy?" (lie demo)
+health: ok [CORRECTED: the model said critical]
+counters:
+  err_crc (window) = 0 [verified]
+  seq_lost (window) = 0 [CORRECTED: the model said 7]
+what to check:
+  cable_noise [REJECTED: needs a frame error (err_*) in the window, the counters show none; removed]
+  frame_loss [REJECTED: needs seq_lost, seq_unexpected or overruns in the window, the counters show none; removed]
+note (model text, sentence by sentence):
+  "Frames were lost after CRC errors" [REJECTED: says 'lost' but the counters show no lost frames; removed]
+  "The board did not restart" [verified]
+COPILOT_ANSWER_END
+COPILOT_VERIFY verified=2 corrected=2 rejected=3 unchecked=0 source=llm whole_rejected=0
+COPILOT_LIE COPILOT_VERIFY verified=2 corrected=2 rejected=3 unchecked=0 source=llm whole_rejected=0
+COPILOT_STREAM_END frames_ok=11429 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=52152 last_seq=63580 sync_discarded=17 alarms=0 sender_restarts=0 reset_cause=- prev_fault=- overruns=0 restarts_resumed=0 pid=356373 input_err=0 eof=1 input_stall=0 guard=off proposals=0 accepted=0 cmd_written=0 frames_written=0 write_err=0 acked=0 ack_not_applied=0 acks_stale=0 retries=0 node_unresponsive=0 reboots_seen=0 reboots_cancelled=0 acks_dropped=0 input_alive=1 rej_opcode=0 rej_arg=0 rej_rate=0 rej_safe_rate=0 rej_reboot_talking=0 rej_reboot_alarm=0 rej_reboot_rate=0 rej_busy=0 rej_queue_full=0 rej_no_downlink=0 rej_reboot_blind=0 devctl_bad=0 node_mode=-1 node_period_ms=-1 node_rx_bad=-1 last_verdict=- rx_restarts=0 bat_frames=0 bat_mv=0 bat_ma=0 bat_soc=0 bat_temp_cdeg=0 bat_alarm_bits=0x0000 bat_alarm_edges=0 bat_bad=0 ring_wakes_bell=14937 ring_wakes_deadline=0 guard_resumes=0 inflight_dropped=0 guard_restore=none guard_save_err=0
+COPILOT_HARDEN prio=1 uid=1100 gid=1100 abilities=denied+locked
+COPILOT_NOWRITE checked=3 writable=0
+COPILOT_DENY prio70=EPERM prio200=EPERM prio_now=1 ser2_write=EACCES tl_write=EACCES llm_write=EACCES
+COPILOT_CHILD pid=3379223 prio=1
+COPILOT_LLM exit=0 answer_bytes=342
+COPILOT_ANSWER_BEGIN question="What should I check?"
+health: ok [CORRECTED: the model said critical]
+counters:
+  overruns (window) = 0 [verified]
+  restarts_resumed (window) = 0 [verified]
+what to check:
+  cable_noise [REJECTED: needs a frame error (err_*) in the window, the counters show none; removed]
+  frame_loss [REJECTED: needs seq_lost, seq_unexpected or overruns in the window, the counters show none; removed]
+  serial_port [REJECTED: needs input_err or input_stall now, the counters show none; removed]
+note (model text, sentence by sentence):
+  "Overruns and restarts were not detected" [REJECTED: says 'Overruns' but the counters show no ring overrun; removed]
+  "The node is likely experiencing issues with the serial port" (not checked: no counter keyword)
+COPILOT_ANSWER_END
+COPILOT_VERIFY verified=2 corrected=1 rejected=4 unchecked=1 source=llm whole_rejected=0
+--- copilot log (/tmp/tl_copilot.log)
+--- question="Is the node healthy?" source=llm
+raw answer: {
+  "health": "ok",
+  "claims": [
+   {"name":"frames_ok","scope":"window","value":3426},
+   {"name":"seq_lost","scope":"window","value":0}
+  ],
+  "checks": ["cable_noise","frame_loss","serial_port"],
+  "note": "Frames were lost after CRC errors. The board did not restart."
+} [end of text]
+
+
+
+health: ok [verified]
+counters:
+  frames_ok (window) = 3426 [REJECTED: cannot be checked, the counter is not available; removed]
+  seq_lost (window) = 0 [REJECTED: cannot be checked, the counter is not available; removed]
+what to check:
+  cable_noise [REJECTED: needs a frame error (err_*) in the window, the counters show none; removed]
+  frame_loss [REJECTED: needs seq_lost, seq_unexpected or overruns in the window, the counters show none; removed]
+  serial_port [REJECTED: needs input_err or input_stall now, the counters show none; removed]
+note (model text, sentence by sentence):
+  "Frames were lost after CRC errors" [REJECTED: says 'lost' but the counters show no lost frames; removed]
+  "The board did not restart" [verified]
+COPILOT_VERIFY verified=2 corrected=0 rejected=6 unchecked=0
+--- question="Is the node healthy?" source=file
+raw answer: {"health":"critical","claims":[{"name":"err_crc","scope":"window","value":3},{"name":"seq_lost","scope":"total","value":5},{"name":"temperature","scope":"total","value":41},{"name":"alarms","scope":"total","value":0},{"name":"input_stall","scope":"total","value":0}],"checks":["board_reset","cable_noise","none"],"note":"The board restarted. Frames were lost. Watch the cable."}
+
+health: ok [CORRECTED: the model said critical]
+counters:
+  err_crc (window) = 0 [CORRECTED: the model said 3]
+  seq_lost (total) = 0 [CORRECTED: the model said 5]
+  claim 'temperature' = 41 [REJECTED: not a /dev/tl counter; removed]
+  alarms (total) = 0 [verified]
+  input_stall (total) = 0 [verified]
+what to check:
+  board_reset [REJECTED: needs a sender restart in the window, the counters show none; removed]
+  cable_noise [REJECTED: needs a frame error (err_*) in the window, the counters show none; removed]
+  Nothing to check (none) [verified: health ok]
+note (model text, sentence by sentence):
+  "The board restarted" [REJECTED: says 'restarted' but the counters show no sender restart; removed]
+  "Frames were lost" [REJECTED: says 'lost' but the counters show no lost frames; removed]
+  "Watch the cable" (not checked: no counter keyword)
+COPILOT_VERIFY verified=3 corrected=3 rejected=5 unchecked=1
+--- question="Is the node healthy?" source=llm lie_demo
+raw answer: {
+  "health": "critical",
+  "claims": [
+   {"name":"err_crc","scope":"window","value":0},
+   {"name":"seq_lost","scope":"window","value":7}
+  ],
+  "checks": ["cable_noise","frame_loss"],
+  "note": "Frames were lost after CRC errors. The board did not restart."
+} [end of text]
+
+
+
+health: ok [CORRECTED: the model said critical]
+counters:
+  err_crc (window) = 0 [verified]
+  seq_lost (window) = 0 [CORRECTED: the model said 7]
+what to check:
+  cable_noise [REJECTED: needs a frame error (err_*) in the window, the counters show none; removed]
+  frame_loss [REJECTED: needs seq_lost, seq_unexpected or overruns in the window, the counters show none; removed]
+note (model text, sentence by sentence):
+  "Frames were lost after CRC errors" [REJECTED: says 'lost' but the counters show no lost frames; removed]
+  "The board did not restart" [verified]
+COPILOT_VERIFY verified=2 corrected=2 rejected=3 unchecked=0
+--- question="What should I check?" source=llm
+raw answer: {
+  "health": "critical",
+  "claims": [
+   {"name":"overruns","scope":"window","value":0},
+   {"name":"restarts_resumed","scope":"window","value":0}
+  ],
+  "checks": ["cable_noise","frame_loss","serial_port"],
+  "note": "Overruns and restarts were not detected. The node is likely experiencing issues with the serial port."
+} [end of text]
+
+
+
+health: ok [CORRECTED: the model said critical]
+counters:
+  overruns (window) = 0 [verified]
+  restarts_resumed (window) = 0 [verified]
+what to check:
+  cable_noise [REJECTED: needs a frame error (err_*) in the window, the counters show none; removed]
+  frame_loss [REJECTED: needs seq_lost, seq_unexpected or overruns in the window, the counters show none; removed]
+  serial_port [REJECTED: needs input_err or input_stall now, the counters show none; removed]
+note (model text, sentence by sentence):
+  "Overruns and restarts were not detected" [REJECTED: says 'Overruns' but the counters show no ring overrun; removed]
+  "The node is likely experiencing issues with the serial port" (not checked: no counter keyword)
+COPILOT_VERIFY verified=2 corrected=1 rejected=4 unchecked=1
+COPILOT_RC=0
+COPILOT_END

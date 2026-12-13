@@ -1,0 +1,1 @@
+{"health":"critical","claims":[{"name":"err_crc","scope":"window","value":3},{"name":"seq_lost","scope":"total","value":5},{"name":"temperature","scope":"total","value":41},{"name":"alarms","scope":"total","value":0},{"name":"input_stall","scope":"total","value":0}],"checks":["board_reset","cable_noise","none"],"note":"The board restarted. Frames were lost. Watch the cable."}

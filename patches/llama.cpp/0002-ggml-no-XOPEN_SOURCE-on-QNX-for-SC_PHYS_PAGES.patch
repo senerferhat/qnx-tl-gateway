@@ -1,0 +1,17 @@
+diff --git a/ggml/src/CMakeLists.txt b/ggml/src/CMakeLists.txt
+index 20de5a8..d10fa60 100644
+--- a/ggml/src/CMakeLists.txt
++++ b/ggml/src/CMakeLists.txt
+@@ -135,9 +135,9 @@ endif()
+ # OpenBSD needs POSIX.1-2008 for locale_t. FreeBSD needs it for F_DUPFD_CLOEXEC and strnlen.
+ if (CMAKE_SYSTEM_NAME MATCHES "OpenBSD|FreeBSD")
+     add_compile_definitions(_XOPEN_SOURCE=700)
+-elseif (CMAKE_SYSTEM_NAME MATCHES "AIX")
+-    # Don't define _XOPEN_SOURCE.  We need _ALL_SOURCE, which is the default,
+-    # in order to define _SC_PHYS_PAGES.
++elseif (CMAKE_SYSTEM_NAME MATCHES "AIX|QNX")
++    # Don't define _XOPEN_SOURCE.  We need _ALL_SOURCE (AIX) or the QNX
++    # extensions, which are the default, in order to define _SC_PHYS_PAGES.
+ else()
+     add_compile_definitions(_XOPEN_SOURCE=600)
+ endif()

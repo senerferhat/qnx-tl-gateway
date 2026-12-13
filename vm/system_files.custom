@@ -1,0 +1,4 @@
+bin/slm=usr/sbin/slm
+bin/slmctl=bin/slmctl
+bin/plms=usr/sbin/plms
+lib/libplms.so.1=usr/lib/libplms.so.1

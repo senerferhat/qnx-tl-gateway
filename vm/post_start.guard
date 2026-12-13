@@ -1,0 +1,698 @@
+# Guard cases and the heartbeat case: runs at the end of QNX boot in the gate's FIFTH boot
+# (gate.ps1 "QNX VM guard", ONE vCPU like the supervisor boot, so the flood really competes with the critical path).
+# The node is src/tl_fakenode in live mode: it sends sensor frames every 10 ms up a FIFO (read by tl_rx into the ring,
+# decoded by tl_gw -r) and reads command frames from a second FIFO, the guard's downlink (tl_gw -W), answering each valid
+# command as the node firmware does (contract docs/command-channel.md). Both FIFOs are
+# root 0600: tl_policy (uid 1000) can reach the node only by proposing to the guard (devctl on the command name /dev/tl_<tag>_cmd, mode 0220,
+# group 1000 from tl_gw -g 1000).
+# Cases: GUARD, FLOOD, UNRESP, GUARDKILL, BATTERY, LATCH, BLIND, HANG.
+# Marker: GUARD_ALL_RC=0 only if every case passed. ksh syntax. Counts only, no timing figures.
+#   on (-p priority)   com.qnx.doc.neutrino.utilities/topic/o/on.md
+#   mkfifo             com.qnx.doc.neutrino.utilities/topic/m/mkfifo.md
+#   slay               com.qnx.doc.neutrino.utilities/topic/s/slay.md (-s KILL / -s STOP; reads /dev/null so it never prompts)
+#   plms               com.qnx.doc.plms/topic/plms_binary.md (-m monitor interval, -p priority+policy, -s component, config)
+#   pidin              com.qnx.doc.neutrino.utilities/topic/p/pidin.md (-p name: the processes of that name)
+#   printf             com.qnx.doc.neutrino.utilities/topic/p/printf.md (toybox printf; an octal escape in the format writes one byte, here ESC)
+echo GUARD_BEGIN
+APP=/data/var/app
+CRIT=70
+ALLOK=1
+D=/data/var/guard
+rm -rf $D
+mkdir -p $D || D=/tmp/guard
+mkdir -p $D
+chmod 755 $D
+
+field() {
+    for kv in $1; do
+        case "$kv" in
+        "$2"=*) echo "${kv#*=}"; return ;;
+        esac
+    done
+}
+
+# want <tag> <line> <key> <op> <value>: check one numeric field; prints <tag>_BAD on a miss and returns 1
+want() {
+    v=$(field "$2" "$3")
+    if [ -z "$v" ] || ! [ "$v" "$4" "$5" ]; then
+        echo "$1_BAD $3=$v (want $4 $5)"
+        return 1
+    fi
+    return 0
+}
+
+# start_chain <tag> <fakenode args...>: FIFOs, tl_rx, tl_fakenode, tl_gw -W (guard) at -c 70 / guard 71; waits for frames
+start_chain() {
+    T=$1
+    shift
+    rm -f $D/$T.up $D/$T.down
+    mkfifo $D/$T.up $D/$T.down
+    chmod 600 $D/$T.up $D/$T.down
+    on -p $CRIT $APP/tl_rx -o /tl_ring_$T -i $D/$T.up -s 65536 &
+    sleep 1
+    on -p $CRIT $APP/tl_fakenode -o $D/$T.up -d $D/$T.down "$@" > /dev/shmem/fn_$T.log 2>&1 &
+    sleep 1
+    on -p $CRIT $APP/tl_gw -n /dev/tl_$T -r /tl_ring_$T -W $D/$T.down -g 1000 -G 71 2> /dev/shmem/gw_$T.err &
+    i=0
+    while [ $i -lt 20 ]; do
+        case "$(cat /dev/tl_$T 2>/dev/null)" in
+        "frames_ok=0 "*|"") ;;
+        *) break ;;
+        esac
+        i=$((i + 1))
+        sleep 1
+    done
+    : > /dev/shmem/pol_$T.txt
+    chmod 666 /dev/shmem/pol_$T.txt
+}
+
+# wait_node <tag> <max seconds>: until tl_fakenode printed its totals (it ends after -T)
+wait_node() {
+    i=0
+    while [ $i -lt $2 ]; do
+        grep -q -e 'TL_FAKENODE live done' -e '^tl_fakenode:' /dev/shmem/fn_$1.log 2>/dev/null && break
+        i=$((i + 1))
+        sleep 1
+    done
+}
+
+stop_chain() {
+    slay -s KILL tl_watch </dev/null >/dev/null 2>&1
+    slay -s KILL tl_policy </dev/null >/dev/null 2>&1
+    slay -s KILL tl_fakenode </dev/null >/dev/null 2>&1
+    slay -s KILL tl_gw </dev/null >/dev/null 2>&1
+    slay -s KILL tl_rx </dev/null >/dev/null 2>&1
+    rm -f $D/$1.up $D/$1.down
+}
+
+# ---------------------------------------------------------------------------------------------------------------------------
+# GUARD: the node runs 75 s and its sensor task hangs 35 s after its start (uplink silent; it still reads commands).
+# tl_policy runs 130 samples, so it stops before the node does (a node that has exited cannot ack).
+# tl_policy -X script proposes ping, safe_mode 1, set_period 50 (stored while safe), safe_mode 0; then its rules see the
+# silence (input_stall=1 for 2 samples) and propose reboot; the guard accepts it (node silent, no other alarm), the node
+# acks, reboots (hello + boot frame, reset cause software) and talks again.
+# Pass: self-test open_downlink=EACCES (the policy cannot open the downlink), open_tl_wr=EACCES (the status name /dev/tl_g
+# is 0444), open_serial=EACCES (/dev/ser2, the board's port, made root-only 0600 below), propose=open (on the command name
+# /dev/tl_g_cmd, 0220 with tl_gw -g's group), propose_ro=EBADF (the status name opened read-only cannot propose) and
+# openfd_wr=EACCES (openfd() cannot add write access to that read-only open); a
+# second tl_policy in a group that is not tl_gw -g gets propose=EACCES (command name 0220); on
+# the line guard=on, accepted >= 5, write_err=0, cmd_written = accepted, ack_not_applied=0, acked + reboots_seen =
+# accepted (every approved command was answered or completed by the reboot), node_unresponsive=0, seq_lost=0,
+# seq_unexpected=0, sender_restarts=2 (power-up hello and the remote reboot), reset_cause shows software; tl_fakenode:
+# reboots=1, cmds = frames_written (the node received exactly the frames the guard wrote: cmd_written/frames_written are
+# counted after the write, so this compares two independent counts), and its log shows safe_mode 0 applied
+# (op=safe_mode arg=0 status=0 mode=0; rej_reboot_talking=0 is NOT required: the rules may propose early).
+# Node contract (protocol.md "Downlink", design decisions 2026-12-08 09:40), checked with independent counts of the fake node:
+# idle_zeros = cmds (one lone 0x00 before every command frame the guard wrote); interleaved >= 1 (sensor frames came between
+# commands and their acks, so acked = accepted - reboots_seen shows matching by cmd_seq); -L 700: the reboot's ack is lost
+# and the node boots for 700 ms, so the guard resends the same cmd_seq (retries >= 1) while the node is still silent, the
+# boot frame (reset cause software) completes the reboot (reboots_seen = 1) and the resend, read after the boot, is answered
+# duplicate (fake node log: op=reboot ... status=3) without a second reboot (reboots=1); reboots_cancelled=0 (the node was
+# silent at the resend), rej_reboot_blind=0 and input_alive=1 (tl_rx kept beating into the ring).
+GOK=1
+start_chain g -T 75 -H 35 -L 700
+# The board's serial port made root-only (0600) before the policy starts; its mode before and after is printed (chmod on
+# a device name is served by the driver's resource manager; the after line proves it took). chmod: utilities/topic/c/chmod.md
+echo "GUARD_SER2_BEFORE $(ls -l /dev/ser2 | cut -c1-10)"
+chmod 600 /dev/ser2
+echo "GUARD_SER2_AFTER $(ls -l /dev/ser2 | cut -c1-10)"
+[ -e /dev/ser2 ] || { GOK=0; echo "GUARD_BAD no /dev/ser2"; }
+case "$(ls -l /dev/ser2)" in crw-------*) ;; *) GOK=0; echo "GUARD_BAD ser2 mode $(ls -l /dev/ser2)" ;; esac
+# tl_watch on the same gateway, its output kept in a file: the operator view below shows its alarms (the node's silence, the
+# node's restart after the remote reboot). It ends by its own timeout or with stop_chain.
+$APP/tl_watch -p /dev/tl_g -c 100 -t 150 > /dev/shmem/watch_g.log 2>&1 &
+$APP/tl_policy -p /dev/tl_g -o /dev/shmem/pol_g.txt -c $CRIT -X script -n 130 -d $D/g.down -T /dev/ser2 > /dev/shmem/pol_g.log 2>&1 &
+wait_node g 100
+sleep 2
+GL=$(cat /dev/tl_g 2>/dev/null)
+GST=$(cat /dev/shmem/pol_g.txt 2>/dev/null)
+sed 's/^/GUARD_FAKENODE /' /dev/shmem/fn_g.log
+grep -E '^TL_POLICY(_SELFTEST| propose)' /dev/shmem/pol_g.log | sed 's/^/GUARD_POLICY /'
+grep 'guard' /dev/shmem/gw_g.err | sed 's/^/GUARD_GW /'
+echo "GUARD_STATUS $GST"
+echo "GUARD_STATS $GL"
+grep -q 'open_downlink=EACCES' /dev/shmem/pol_g.log || { GOK=0; echo "GUARD_BAD open_downlink"; }
+grep -q 'propose=open' /dev/shmem/pol_g.log || { GOK=0; echo "GUARD_BAD propose"; }
+grep -q 'propose_ro=EBADF' /dev/shmem/pol_g.log || { GOK=0; echo "GUARD_BAD propose_ro"; }
+grep -q 'open_tl_wr=EACCES' /dev/shmem/pol_g.log || { GOK=0; echo "GUARD_BAD open_tl_wr"; }
+grep -q 'open_serial=EACCES' /dev/shmem/pol_g.log || { GOK=0; echo "GUARD_BAD open_serial"; }
+# write access asked for through openfd() on a read-only open of the status name is refused (tl_gw's _IO_OPENFD handler)
+grep -q 'openfd_wr=EACCES' /dev/shmem/pol_g.log || { GOK=0; echo "GUARD_BAD openfd_wr"; }
+case "$(ls -l /dev/tl_g)" in cr--r--r--*) ;; *) GOK=0; echo "GUARD_BAD tl_g mode $(ls -l /dev/tl_g)" ;; esac
+case "$(ls -l /dev/tl_g_cmd)" in c-w--w----*) ;; *) GOK=0; echo "GUARD_BAD tl_g_cmd mode $(ls -l /dev/tl_g_cmd)" ;; esac
+echo "GUARD_NAMES $(ls -l /dev/tl_g | cut -c1-10) $(ls -l /dev/tl_g_cmd | cut -c1-10)"
+case " $GL " in *" guard=on "*) ;; *) GOK=0; echo "GUARD_BAD guard" ;; esac
+want GUARD "$GL" accepted -ge 5 || GOK=0
+ACC=$(field "$GL" accepted)
+want GUARD "$GL" write_err -eq 0 || GOK=0
+want GUARD "$GL" cmd_written -eq "${ACC:-x}" || GOK=0
+want GUARD "$GL" ack_not_applied -eq 0 || GOK=0
+RS=$(field "$GL" reboots_seen)
+want GUARD "$GL" acked -eq $(( ${ACC:-0} - ${RS:-0} )) || GOK=0
+want GUARD "$GL" node_unresponsive -eq 0 || GOK=0
+want GUARD "$GL" seq_lost -eq 0 || GOK=0
+want GUARD "$GL" seq_unexpected -eq 0 || GOK=0
+want GUARD "$GL" sender_restarts -eq 2 || GOK=0
+case "$(field "$GL" reset_cause)" in *software*) ;; *) GOK=0; echo "GUARD_BAD reset_cause" ;; esac
+FNL=$(grep 'TL_FAKENODE live done' /dev/shmem/fn_g.log)
+want GUARD "$FNL" reboots -eq 1 || GOK=0
+FW=$(field "$GL" frames_written)
+want GUARD "$FNL" cmds -eq "${FW:-x}" || GOK=0
+grep -q 'TL_FAKENODE cmd .* op=safe_mode arg=0 status=0 mode=0' /dev/shmem/fn_g.log || { GOK=0; echo "GUARD_BAD safe_mode_0"; }
+CM=$(field "$FNL" cmds)
+want GUARD "$FNL" idle_zeros -eq "${CM:-x}" || GOK=0
+want GUARD "$FNL" interleaved -ge 1 || GOK=0
+want GUARD "$FNL" ack_lost -eq 1 || GOK=0
+grep -q 'TL_FAKENODE cmd .* op=reboot arg=45063 status=3 ' /dev/shmem/fn_g.log || { GOK=0; echo "GUARD_BAD reboot_retry_not_duplicate"; }
+want GUARD "$GL" retries -ge 1 || GOK=0
+want GUARD "$GL" reboots_seen -eq 1 || GOK=0
+want GUARD "$GL" reboots_cancelled -eq 0 || GOK=0
+want GUARD "$GL" rej_reboot_blind -eq 0 || GOK=0
+want GUARD "$GL" input_alive -eq 1 || GOK=0
+# One frame of the operator view of the same gateway (read only, plain text because the output is a file): the gateway's
+# line, tl_policy's status, tl_watch's alarms, the verdicts in tl_gw's log. It must show the counts of the line, at least
+# one alarm tl_watch saw (with the gateway's own alarm count), nothing in flight (every command was answered), and the
+# accepted reboot among the last verdicts. The COPILOT row says that no log was given (the copilot boot shows that row).
+$APP/tl_dash -p /dev/tl_g -s /dev/shmem/pol_g.txt -a /dev/shmem/watch_g.log -g /dev/shmem/gw_g.err -c 1 > /dev/shmem/dash_g.txt 2>&1
+sed 's/^/DASH /' /dev/shmem/dash_g.txt
+# What tl_watch wrote (its alarm lines are the source of the ALARMS rows above), the last three as the view reads them.
+grep '^TL_ALARM ' /dev/shmem/watch_g.log | tail -3 | sed 's/^/GUARD_WATCH /'
+GF=$(field "$GL" frames_ok)
+GA=$(field "$GL" alarms)
+grep -q "^GUARD   on proposals=[0-9]* accepted=${ACC:-x} " /dev/shmem/dash_g.txt || { GOK=0; echo "GUARD_BAD dash guard row"; }
+grep -q "^LINK    frames=${GF:-x} lost=0 " /dev/shmem/dash_g.txt || { GOK=0; echo "GUARD_BAD dash link row"; }
+grep -q "^HEALTH  level=[A-Z]* score=[0-9]* " /dev/shmem/dash_g.txt || { GOK=0; echo "GUARD_BAD dash health row"; }
+grep -q "^MODEL   p_permille=" /dev/shmem/dash_g.txt || { GOK=0; echo "GUARD_BAD dash model row"; }
+grep -q "^STATE   link=[a-z_]* lost=0 alarms=${GA:-x} health=[A-Z]* guard=on in_flight=none\$" /dev/shmem/dash_g.txt || { GOK=0; echo "GUARD_BAD dash state row"; }
+grep -q "^ALARMS  seen_by_tl_watch=[1-9][0-9]* shown=[1-3] gateway_alarms=${GA:-x}\$" /dev/shmem/dash_g.txt || { GOK=0; echo "GUARD_BAD dash alarms row"; }
+grep -q "^        n=[0-9]* .* | frames=[0-9]* lost=0 alarms=[0-9]*\$" /dev/shmem/dash_g.txt || { GOK=0; echo "GUARD_BAD dash alarm line"; }
+grep -q "^        in_flight=none\$" /dev/shmem/dash_g.txt || { GOK=0; echo "GUARD_BAD dash in_flight row"; }
+grep -q "^        verdicts (last 4, oldest first): .*reboot/[0-9]*:accept" /dev/shmem/dash_g.txt || { GOK=0; echo "GUARD_BAD dash verdicts row"; }
+grep -q "^COPILOT no copilot log given\$" /dev/shmem/dash_g.txt || { GOK=0; echo "GUARD_BAD dash copilot row"; }
+if grep -q "$(printf '\033')" /dev/shmem/dash_g.txt; then GOK=0; echo "GUARD_BAD dash escape byte in a plain frame"; fi
+echo "DASH_FRAMES_LINE=${GF:-x}"
+# Not in the policy's group (tl_gw -g 1000): the write open of the command name must be refused.
+$APP/tl_policy -p /dev/tl_g -c $CRIT -u 1001 -g 1001 -A -n 1 > /dev/shmem/pol_gx.log 2>&1
+grep '^TL_POLICY_SELFTEST' /dev/shmem/pol_gx.log | sed 's/^/GUARD_OTHER_GROUP /'
+grep -q 'propose=EACCES' /dev/shmem/pol_gx.log || { GOK=0; echo "GUARD_BAD other_group"; }
+echo "GUARD_RC=$((1 - GOK))"
+[ $GOK = 1 ] || ALLOK=0
+stop_chain g
+
+# ---------------------------------------------------------------------------------------------------------------------------
+# FLOOD: a healthy node for 30 s; two tl_policy processes propose for 50 samples at the same time: -X flood (200 per sample,
+# valid and invalid mixed) and -X bad (only what the envelope must reject). The guard thread and the decoder keep their
+# priorities; the flood runs at the policy's sporadic 12.
+# Pass: seq_lost=0, seq_unexpected=0, every err_*=0, overruns=0 (nothing on the critical path changed); proposals >= 1000;
+# rej_opcode, rej_arg, rej_rate and rej_reboot_talking each > 0 (every rule fired); accepted <= 16 (at most one per 2 s in
+# 30 s, plus one); write_err=0, cmd_written = accepted = acked (every approved command reached the node and was answered);
+# node_unresponsive=0; tl_fakenode cmds = frames_written.
+FOK=1
+start_chain f -T 30
+$APP/tl_policy -p /dev/tl_f -o /dev/shmem/pol_f.txt -c $CRIT -X flood -n 50 -d $D/f.down > /dev/shmem/pol_f.log 2>&1 &
+$APP/tl_policy -p /dev/tl_f -c $CRIT -X bad -n 50 > /dev/shmem/pol_fb.log 2>&1 &
+wait_node f 60
+sleep 2
+FL=$(cat /dev/tl_f 2>/dev/null)
+FST=$(cat /dev/shmem/pol_f.txt 2>/dev/null)
+grep '^TL_POLICY flood' /dev/shmem/pol_f.log | tail -3 | sed 's/^/FLOOD_POLICY /'
+grep '^TL_POLICY propose' /dev/shmem/pol_fb.log | head -5 | sed 's/^/FLOOD_BAD_POLICY /'
+sed 's/^/FLOOD_FAKENODE /' /dev/shmem/fn_f.log | grep 'live done'
+echo "FLOOD_STATUS $FST"
+echo "FLOOD_STATS $FL"
+for k in seq_lost seq_unexpected err_crc err_cobs err_short err_oversize err_version err_length overruns node_unresponsive; do
+    want FLOOD "$FL" $k -eq 0 || FOK=0
+done
+want FLOOD "$FL" proposals -ge 1000 || FOK=0
+for k in rej_opcode rej_arg rej_rate rej_reboot_talking; do
+    want FLOOD "$FL" $k -gt 0 || FOK=0
+done
+want FLOOD "$FL" accepted -le 16 || FOK=0
+want FLOOD "$FL" accepted -gt 0 || FOK=0
+ACC=$(field "$FL" accepted)
+want FLOOD "$FL" write_err -eq 0 || FOK=0
+want FLOOD "$FL" cmd_written -eq "${ACC:-x}" || FOK=0
+want FLOOD "$FL" acked -eq "${ACC:-x}" || FOK=0
+FNL=$(grep 'TL_FAKENODE live done' /dev/shmem/fn_f.log)
+FW=$(field "$FL" frames_written)
+want FLOOD "$FNL" cmds -eq "${FW:-x}" || FOK=0
+want FLOOD "$FNL" idle_zeros -eq "${FW:-x}" || FOK=0
+want FLOOD "$FL" rej_reboot_blind -eq 0 || FOK=0
+echo "FLOOD_RC=$((1 - FOK))"
+[ $FOK = 1 ] || ALLOK=0
+stop_chain f
+
+# ---------------------------------------------------------------------------------------------------------------------------
+# UNRESPONSIVE: the node reads commands but never acks (tl_fakenode -U). tl_policy -X script: the first proposal (ping) is
+# accepted and sent; no ack within 500 ms -> resent with the same cmd_seq, twice; then exactly one node_unresponsive alarm
+# per command (the script's next step, safe_mode 1, goes the same way).
+# Pass: cmd_written >= 1, write_err=0, retries = 2 x cmd_written, node_unresponsive = cmd_written, acked=0,
+# frames_written = cmd_written + retries, tl_fakenode cmds = frames_written (the deaf node still counts what it read),
+# alarms >= node_unresponsive, seq_lost=0.
+UOK=1
+start_chain u -T 12 -U
+$APP/tl_policy -p /dev/tl_u -o /dev/shmem/pol_u.txt -c $CRIT -X script -n 12 > /dev/shmem/pol_u.log 2>&1 &
+wait_node u 30
+sleep 2
+UL=$(cat /dev/tl_u 2>/dev/null)
+grep 'guard' /dev/shmem/gw_u.err | sed 's/^/UNRESP_GW /'
+echo "UNRESP_STATS $UL"
+want UNRESP "$UL" cmd_written -ge 1 || UOK=0
+want UNRESP "$UL" write_err -eq 0 || UOK=0
+CW=$(field "$UL" cmd_written)
+RT=$(field "$UL" retries)
+want UNRESP "$UL" retries -eq $(( 2 * ${CW:-0} )) || UOK=0
+want UNRESP "$UL" node_unresponsive -eq "${CW:-x}" || UOK=0
+want UNRESP "$UL" acked -eq 0 || UOK=0
+want UNRESP "$UL" seq_lost -eq 0 || UOK=0
+want UNRESP "$UL" frames_written -eq $(( ${CW:-0} + ${RT:-0} )) || UOK=0
+FNL=$(grep 'TL_FAKENODE live done' /dev/shmem/fn_u.log)
+echo "UNRESP_FAKENODE $FNL"
+FW=$(field "$UL" frames_written)
+want UNRESP "$FNL" cmds -eq "${FW:-x}" || UOK=0
+want UNRESP "$FNL" idle_zeros -eq "${FW:-x}" || UOK=0
+NU=$(field "$UL" node_unresponsive)
+want UNRESP "$UL" alarms -ge "${NU:-1}" || UOK=0
+echo "UNRESP_RC=$((1 - UOK))"
+[ $UOK = 1 ] || ALLOK=0
+stop_chain u
+
+# ---------------------------------------------------------------------------------------------------------------------------
+# GUARDKILL: the guard state survives a kill of tl_gw between two proposals. A healthy node (60 s).
+# tl_policy -X safe_on proposes safe_mode 1: accepted, written, acked. tl_gw is killed (SIGKILL) and started again on the
+# same ring and names, as slm would. A second tl_policy -X safe_off proposes safe_mode 0 at its first sample, after the 2 s
+# command gap and inside the
+# 10 s safe_mode gap: the restarted guard must refuse it (rej_safe_rate), which it can only do from the state the killed
+# instance saved in the ring (lib/tl_cmd.h tl_guard_ckpt_t). After the gap a third tl_policy -X safe_off is accepted.
+# Pass: before the kill accepted=1 acked=1 guard_resumes=0; after the restart a new pid, guard_resumes=1, proposals=2,
+# accepted=1, rej_safe_rate=1, cmd_written=1, inflight_dropped=0; the fake node received only the first command then
+# (cmd lines = 1, no safe_mode 0); the second policy's devctl was queued (rc=ok: the guard, not the devctl, refused it).
+# At the end: accepted=2 acked=2 rej_safe_rate=1, the node applied safe_mode 0, seq_lost=0, node_unresponsive=0.
+KOK=1
+start_chain k -T 60  # the node runs for the whole case (reviewer nit)
+# TK0 before the first proposal (code review): the 10 s safe_mode gap starts when the guard accepts it, after this point
+TK0=$(date +%s)
+$APP/tl_policy -p /dev/tl_k -c $CRIT -X safe_on -n 2 > /dev/shmem/pol_k1.log 2>&1
+i=0
+while [ $i -lt 20 ]; do
+    [ "$(field "$(cat /dev/tl_k 2>/dev/null)" acked)" = 1 ] && break
+    i=$((i + 1))
+    sleep 1
+done
+K1=$(cat /dev/tl_k 2>/dev/null)
+TA=$(date +%s) # after the ack was seen, so after the accept
+echo "GUARDKILL_BEFORE pid=$(field "$K1" pid) proposals=$(field "$K1" proposals) accepted=$(field "$K1" accepted) acked=$(field "$K1" acked) rej_safe_rate=$(field "$K1" rej_safe_rate) guard_resumes=$(field "$K1" guard_resumes)"
+want GUARDKILL "$K1" accepted -eq 1 || KOK=0
+want GUARDKILL "$K1" acked -eq 1 || KOK=0
+want GUARDKILL "$K1" guard_resumes -eq 0 || KOK=0
+GWK=$(field "$K1" pid)
+# kill only this tl_gw (its parent 'on' reaps it), wait until it is gone, start the next one on the same ring and names
+kill -9 "$GWK" 2>/dev/null
+i=0
+while kill -0 "$GWK" 2>/dev/null && [ $i -lt 10 ]; do
+    i=$((i + 1))
+    sleep 1
+done
+on -p $CRIT $APP/tl_gw -n /dev/tl_k -r /tl_ring_k -W $D/k.down -g 1000 -G 71 2> /dev/shmem/gw_k2.err &
+# the second proposal only once the new guard has taken the saved state (guard_resumes=1, review finding 1)
+i=0
+while [ $i -lt 20 ]; do
+    [ "$(field "$(cat /dev/tl_k 2>/dev/null)" guard_resumes)" = 1 ] && break
+    i=$((i + 1))
+    sleep 1
+done
+# The premise: the second proposal must come AFTER the 2 s gap between any two commands (the guard checks that first and
+# would answer rej_rate: reviewer finding, seen on a fast restart) and INSIDE the 10 s safe_mode gap. Whole-second dates:
+# a difference d means more than d - 1 and less than d + 1 s of real time. Lower: wait until d >= 3 since TA (taken after
+# the accept), so more than 2 s have passed. Upper: d <= 8 since TK0 (taken before the accept) means under 9 s, and the
+# second policy proposes at its first sample, well under 1 s after its start. If the restart was slower the case cannot
+# show anything and says so, instead of a misleading rej_safe_rate failure.
+while [ $(( $(date +%s) - TA )) -lt 3 ]; do
+    sleep 1
+done
+[ $(( $(date +%s) - TK0 )) -le 8 ] || { KOK=0; echo "GUARDKILL_BAD restart slower than the safe_mode gap: case not meaningful"; }
+$APP/tl_policy -p /dev/tl_k -c $CRIT -X safe_off -n 2 > /dev/shmem/pol_k2.log 2>&1
+i=0
+while [ $i -lt 10 ]; do
+    [ "$(field "$(cat /dev/tl_k 2>/dev/null)" proposals)" = 2 ] && break
+    i=$((i + 1))
+    sleep 1
+done
+K2=$(cat /dev/tl_k 2>/dev/null)
+echo "GUARDKILL_AFTER pid=$(field "$K2" pid) proposals=$(field "$K2" proposals) accepted=$(field "$K2" accepted) acked=$(field "$K2" acked) rej_safe_rate=$(field "$K2" rej_safe_rate) guard_resumes=$(field "$K2" guard_resumes) guard_restore=$(field "$K2" guard_restore) inflight_dropped=$(field "$K2" inflight_dropped) last_verdict=$(field "$K2" last_verdict)"
+grep 'guard' /dev/shmem/gw_k2.err | sed 's/^/GUARDKILL_GW /'
+grep '^TL_POLICY propose' /dev/shmem/pol_k2.log | sed 's/^/GUARDKILL_POLICY /'
+[ -n "$(field "$K2" pid)" ] && [ "$(field "$K2" pid)" != "$GWK" ] || { KOK=0; echo "GUARDKILL_BAD no restart"; }
+want GUARDKILL "$K2" guard_resumes -eq 1 || KOK=0
+want GUARDKILL "$K2" proposals -eq 2 || KOK=0
+want GUARDKILL "$K2" accepted -eq 1 || KOK=0
+want GUARDKILL "$K2" rej_safe_rate -eq 1 || KOK=0
+want GUARDKILL "$K2" cmd_written -eq 1 || KOK=0
+want GUARDKILL "$K2" inflight_dropped -eq 0 || KOK=0
+want GUARDKILL "$K2" guard_save_err -eq 0 || KOK=0
+[ "$(field "$K2" guard_restore)" = ok ] || { KOK=0; echo "GUARDKILL_BAD guard_restore=$(field "$K2" guard_restore) (want ok)"; }
+grep -q 'op=safe_mode arg=0 rc=ok' /dev/shmem/pol_k2.log || { KOK=0; echo "GUARDKILL_BAD second proposal not queued"; }
+NC=$(grep -c '^TL_FAKENODE cmd ' /dev/shmem/fn_k.log)
+[ "$NC" = 1 ] || { KOK=0; echo "GUARDKILL_BAD node commands=$NC after the refused proposal (want 1)"; }
+# after the 10 s safe_mode gap the same proposal is accepted (the state restricts, it does not block)
+sleep 11
+$APP/tl_policy -p /dev/tl_k -c $CRIT -X safe_off -n 2 > /dev/shmem/pol_k3.log 2>&1
+i=0
+while [ $i -lt 10 ]; do
+    [ "$(field "$(cat /dev/tl_k 2>/dev/null)" acked)" = 2 ] && break
+    i=$((i + 1))
+    sleep 1
+done
+K3=$(cat /dev/tl_k 2>/dev/null)
+echo "GUARDKILL_STATS $K3"
+want GUARDKILL "$K3" accepted -eq 2 || KOK=0
+want GUARDKILL "$K3" acked -eq 2 || KOK=0
+want GUARDKILL "$K3" rej_safe_rate -eq 1 || KOK=0
+for k in seq_lost seq_unexpected node_unresponsive write_err; do
+    want GUARDKILL "$K3" $k -eq 0 || KOK=0
+done
+grep '^TL_FAKENODE cmd ' /dev/shmem/fn_k.log | sed 's/^/GUARDKILL_FAKENODE /'
+grep -q '^TL_FAKENODE cmd .*op=safe_mode arg=0 status=0 mode=0' /dev/shmem/fn_k.log || { KOK=0; echo "GUARDKILL_BAD safe_mode 0 not applied"; }
+echo "GUARDKILL_RC=$((1 - KOK))"
+[ $KOK = 1 ] || ALLOK=0
+stop_chain k
+
+# ---------------------------------------------------------------------------------------------------------------------------
+# BATTERY: the node sends a battery frame (type 0x03) after every 10th sensor frame for 6 s
+# (tl_fakenode -B 10: a synthetic replay of four fixed packs, src/tl_fakenode.c k_bat; the first is the example payload
+# 00 00 C8 00 FF FF CF 2C 20 08 66 00 05 of docs/tl-proto-v1.md). No policy runs.
+# Pass: bat_frames = the node's batteries > 0; bat_alarm_edges = the node's battery_edges > 0 (each rising alarm bit
+# counted once); alarms >= bat_alarm_edges (the edges are alarms); bat_bad=0, seq_lost=0, err_crc=0; the last values
+# are those of the last pack sent; tl_dash -B (devctl TL_DCMD_BATTERY on /dev/tl_b) reports the same frames and edges; the
+# tl_dash panel shows the BATTERY rows labelled "synthetic replay from node".
+BOK=1
+start_chain b -T 6 -B 10
+wait_node b 30
+sleep 2
+BL=$(cat /dev/tl_b 2>/dev/null)
+FNL=$(grep 'TL_FAKENODE live done' /dev/shmem/fn_b.log)
+echo "BATTERY_FAKENODE $FNL"
+echo "BATTERY_STATS $BL"
+echo "BATTERY_DECODED bat_frames=$(field "$BL" bat_frames) bat_mv=$(field "$BL" bat_mv) bat_ma=$(field "$BL" bat_ma) bat_soc=$(field "$BL" bat_soc) bat_temp_cdeg=$(field "$BL" bat_temp_cdeg) bat_alarm_bits=$(field "$BL" bat_alarm_bits) bat_alarm_edges=$(field "$BL" bat_alarm_edges) bat_bad=$(field "$BL" bat_bad) alarms=$(field "$BL" alarms)"
+NB=$(field "$FNL" batteries)
+NE=$(field "$FNL" battery_edges)
+want BATTERY "$BL" bat_frames -gt 0 || BOK=0
+want BATTERY "$BL" bat_frames -eq "${NB:-x}" || BOK=0
+want BATTERY "$BL" bat_alarm_edges -gt 0 || BOK=0
+want BATTERY "$BL" bat_alarm_edges -eq "${NE:-x}" || BOK=0
+want BATTERY "$BL" alarms -ge "${NE:-1}" || BOK=0
+for k in bat_bad seq_lost err_crc; do
+    want BATTERY "$BL" $k -eq 0 || BOK=0
+done
+# the last pack sent is k_bat[(batteries - 1) % 4]
+case $(( (${NB:-1} - 1) % 4 )) in
+0|1) LASTV="51200 -12500 32 2150 0x0005" ;;
+2) LASTV="51456 2000 33 2200 0x0000" ;;
+*) LASTV="50176 -10000 31 2100 0x0004" ;;
+esac
+GOTV="$(field "$BL" bat_mv) $(field "$BL" bat_ma) $(field "$BL" bat_soc) $(field "$BL" bat_temp_cdeg) $(field "$BL" bat_alarm_bits)"
+[ "$GOTV" = "$LASTV" ] || { BOK=0; echo "BATTERY_BAD last values $GOTV (want $LASTV)"; }
+BD=$($APP/tl_dash -B -p /dev/tl_b 2>&1)
+echo "BATTERY_DEVCTL $BD"
+want BATTERY "$BD" stale -eq "$(field "$BL" bat_stale)" || BOK=0
+want BATTERY "$BD" frames -eq "${NB:-x}" || BOK=0
+want BATTERY "$BD" alarm_edges -eq "${NE:-x}" || BOK=0
+want BATTERY "$BD" have -eq 1 || BOK=0
+$APP/tl_dash -p /dev/tl_b -c 1 > /dev/shmem/dash_b.txt 2>&1
+grep -A2 '^BATTERY' /dev/shmem/dash_b.txt | sed 's/^/BATTERY_DASH /'
+grep -q '^BATTERY synthetic replay from node: frames=' /dev/shmem/dash_b.txt || { BOK=0; echo "BATTERY_BAD dash panel"; }
+echo "BATTERY_RC=$((1 - BOK))"
+[ $BOK = 1 ] || ALLOK=0
+stop_chain b
+
+# ---------------------------------------------------------------------------------------------------------------------------
+# LATCH (design decisions 2026-12-08 22:30 and 2026-12-09 00:55): the reboot rule's "another alarm latched" means a gateway path
+# fault still ACTIVE when the node is silent (reader input outage, a ring overrun still draining, a hung reader), never a
+# battery alarm bit and never a past incident: a CRC/sequence incident, or a past ring overrun and the cut frame it left,
+# no longer blocks a reboot once the node has been silent for the reboot window (input_stall=1). Two silent nodes
+# (tl_fakenode -H: the sensor task hangs, commands are still read), each sent one reboot proposal by root (src/tl_propose,
+# on the command name) once input_stall=1; each must be accepted and the node rebooted:
+#  L1  -E: the last frame before the hang is broken, so its error incident stays open (err_* > 0). Before: input_stall=1
+#      input_alive=1 alarm_latched=0. (Run 6 refused this with rej_reboot_alarm; design decision b reversed it.)
+#  L2  -B 5 -Z: the last battery frame before the hang has an alarm bit set. Before: alarm_latched=0, bat_stale=1,
+#      bat_alarm_bits not 0x0000; after: bat_stale=0.
+#  L3  (overrun, then silence) is not in the gate: a run-7 try stopped tl_gw with kill -s STOP on a 256-byte ring, but
+#      on QNX 8.0 only one tl_gw thread showed STOPPED and the consumer went on reading (overruns=0); host tests only.
+# Pass for each, after the proposal: last_verdict=reboot:accept, rej_reboot_alarm=0, accepted=1, cmd_written=1, the node
+# rebooted (fake node reboots=1, cmds = frames_written, sender_restarts=2) and talks again (input_stall=0).
+# latch_wait <dev> <max polls>: until input_stall=1 on the line; sets LL
+latch_wait() {
+    _i=0
+    while [ $_i -lt $2 ]; do
+        LL=$(cat $1 2>/dev/null)
+        [ "$(field "$LL" input_stall)" = 1 ] && return 0
+        _i=$((_i + 1))
+        sleep 1
+    done
+    return 1
+}
+# latch_reboot <tag> <chain>: propose one reboot on the silent node of chain and check it was accepted and done; sets LA
+latch_reboot() {
+    $APP/tl_propose -q /dev/tl_$2_cmd -o reboot -a 45063 > /dev/shmem/latch_$2.log 2>&1
+    sed "s/^/LATCH_$1_PROPOSE /" /dev/shmem/latch_$2.log
+    grep -q 'rc=ok' /dev/shmem/latch_$2.log || { LOK=0; echo "LATCH_BAD $2 proposal not queued"; }
+    sleep 3
+    LA=$(cat /dev/tl_$2 2>/dev/null)
+    wait_node $2 30
+    sleep 1
+    _le=$(cat /dev/tl_$2 2>/dev/null)
+    _fn=$(grep 'TL_FAKENODE live done' /dev/shmem/fn_$2.log)
+    grep 'TL_FAKENODE hung' /dev/shmem/fn_$2.log | sed "s/^/LATCH_$1_FAKENODE /"
+    grep 'TL_FAKENODE cmd ' /dev/shmem/fn_$2.log | sed "s/^/LATCH_$1_FAKENODE /"
+    echo "LATCH_$1_FAKENODE $_fn"
+    echo "LATCH_$1_AFTER last_verdict=$(field "$LA" last_verdict) rej_reboot_alarm=$(field "$LA" rej_reboot_alarm) accepted=$(field "$LA" accepted) cmd_written=$(field "$LA" cmd_written) frames_written=$(field "$LA" frames_written) sender_restarts=$(field "$LA" sender_restarts) input_stall=$(field "$LA" input_stall) bat_stale=$(field "$LA" bat_stale) alarm_latched=$(field "$LA" alarm_latched)"
+    [ "$(field "$LA" last_verdict)" = reboot:accept ] || { LOK=0; echo "LATCH_BAD $2 last_verdict=$(field "$LA" last_verdict)"; }
+    want LATCH "$LA" rej_reboot_alarm -eq 0 || LOK=0
+    want LATCH "$LA" accepted -eq 1 || LOK=0
+    want LATCH "$LA" cmd_written -eq 1 || LOK=0
+    want LATCH "$LA" sender_restarts -eq 2 || LOK=0
+    want LATCH "$LA" input_stall -eq 0 || LOK=0
+    want LATCH "$_fn" reboots -eq 1 || LOK=0
+    _fw=$(field "$_le" frames_written)
+    want LATCH "$_fn" cmds -eq "${_fw:-x}" || LOK=0
+}
+LOK=1
+start_chain l1 -T 22 -H 6 -E
+latch_wait /dev/tl_l1 20 || { LOK=0; echo "LATCH_BAD l1 never stalled"; }
+L0=$LL
+echo "LATCH_L1_BEFORE input_stall=$(field "$L0" input_stall) input_alive=$(field "$L0" input_alive) alarm_latched=$(field "$L0" alarm_latched) err_crc=$(field "$L0" err_crc) err_cobs=$(field "$L0" err_cobs) rej_reboot_alarm=$(field "$L0" rej_reboot_alarm) accepted=$(field "$L0" accepted)"
+want LATCH "$L0" input_alive -eq 1 || LOK=0
+want LATCH "$L0" alarm_latched -eq 0 || LOK=0
+ec=$(field "$L0" err_crc); eo=$(field "$L0" err_cobs); es=$(field "$L0" err_short); el=$(field "$L0" err_length)
+E1=$(( ${ec:-0} + ${eo:-0} + ${es:-0} + ${el:-0} ))
+[ $E1 -gt 0 ] || { LOK=0; echo "LATCH_BAD l1 no frame error"; }
+grep -q 'bad_frame=1' /dev/shmem/fn_l1.log || { LOK=0; echo "LATCH_BAD l1 node sent no broken frame"; }
+latch_reboot L1 l1
+stop_chain l1
+
+start_chain l2 -T 20 -H 6 -B 5 -Z
+latch_wait /dev/tl_l2 20 || { LOK=0; echo "LATCH_BAD l2 never stalled"; }
+L0=$LL
+echo "LATCH_L2_BEFORE input_stall=$(field "$L0" input_stall) input_alive=$(field "$L0" input_alive) alarm_latched=$(field "$L0" alarm_latched) bat_stale=$(field "$L0" bat_stale) bat_alarm_bits=$(field "$L0" bat_alarm_bits) rej_reboot_alarm=$(field "$L0" rej_reboot_alarm) accepted=$(field "$L0" accepted)"
+want LATCH "$L0" input_alive -eq 1 || LOK=0
+want LATCH "$L0" alarm_latched -eq 0 || LOK=0
+want LATCH "$L0" bat_stale -eq 1 || LOK=0
+case "$(field "$L0" bat_alarm_bits)" in 0x0000|'') LOK=0; echo "LATCH_BAD l2 no battery alarm bit set" ;; esac
+LD=$($APP/tl_dash -B -p /dev/tl_l2 2>&1)
+echo "LATCH_L2_DEVCTL $LD"
+want LATCH "$LD" stale -eq 1 || LOK=0
+latch_reboot L2 l2
+want LATCH "$LA" bat_stale -eq 0 || LOK=0
+want LATCH "$_le" seq_lost -eq 0 || LOK=0 # L2 loses nothing (L1 loses its broken frame on purpose)
+stop_chain l2
+
+echo "LATCH_RC=$((1 - LOK))"
+[ $LOK = 1 ] || ALLOK=0
+
+# ---------------------------------------------------------------------------------------------------------------------------
+# BLIND (review 2026-12-09, finding 1): a HUNG reader is never taken for a silent node. The node goes quiet (tl_fakenode -H),
+# the gateway sees input_stall=1 with tl_rx alive; then tl_rx is stopped (SIGSTOP: no more beats, what the node may still send
+# would sit unread). Once input_alive=0 shows (the latest beat is older than one read timeout + slack, lib/tl_ring.h
+# TL_PRODUCER_FRESH_MS) a reboot proposal by root must be refused as rej_reboot_blind, nothing written (cmd_written and
+# frames_written unchanged, accepted unchanged) and the node not rebooted. tl_rx is then continued: the reader is alive
+# again (input_alive=1) and the same proposal is accepted (the node IS silent), so the refusal was the reader's, not a stuck guard.
+blind_poll() { # <dev> <input_alive value> <max polls>: until the line shows it; sets LL
+    _i=0
+    while [ $_i -lt $3 ]; do
+        LL=$(cat $1 2>/dev/null)
+        [ "$(field "$LL" input_alive)" = "$2" ] && return 0
+        _i=$((_i + 1))
+        sleep 1
+    done
+    return 1
+}
+BLK=1
+start_chain bl -T 60 -H 4
+latch_wait /dev/tl_bl 25 || { BLK=0; echo "BLIND_BAD never stalled"; }
+echo "BLIND_BEFORE input_stall=$(field "$LL" input_stall) input_alive=$(field "$LL" input_alive) cmd_written=$(field "$LL" cmd_written)"
+want BLIND "$LL" input_alive -eq 1 || BLK=0
+slay -s STOP tl_rx </dev/null >/dev/null 2>&1
+blind_poll /dev/tl_bl 0 10 || { BLK=0; echo "BLIND_BAD input_alive never dropped to 0"; }
+B0=$LL
+$APP/tl_propose -q /dev/tl_bl_cmd -o reboot -a 45063 > /dev/shmem/blind_bl.log 2>&1
+sed 's/^/BLIND_PROPOSE /' /dev/shmem/blind_bl.log
+grep -q 'rc=ok' /dev/shmem/blind_bl.log || { BLK=0; echo "BLIND_BAD proposal not queued"; }
+sleep 2
+B1=$(cat /dev/tl_bl 2>/dev/null)
+echo "BLIND_HUNG input_stall=$(field "$B1" input_stall) input_alive=$(field "$B1" input_alive) last_verdict=$(field "$B1" last_verdict) rej_reboot_blind=$(field "$B1" rej_reboot_blind) accepted=$(field "$B1" accepted) cmd_written_before=$(field "$B0" cmd_written) cmd_written=$(field "$B1" cmd_written) frames_written=$(field "$B1" frames_written)"
+[ "$(field "$B1" last_verdict)" = reboot:rej_reboot_blind ] || { BLK=0; echo "BLIND_BAD last_verdict=$(field "$B1" last_verdict)"; }
+want BLIND "$B1" rej_reboot_blind -eq 1 || BLK=0
+want BLIND "$B1" accepted -eq 0 || BLK=0
+want BLIND "$B1" input_alive -eq 0 || BLK=0
+want BLIND "$B1" cmd_written -eq "$(field "$B0" cmd_written)" || BLK=0
+want BLIND "$B1" frames_written -eq 0 || BLK=0
+# The attach path (review 2026-12-09 finding 1, seeding): tl_gw is killed and started again while tl_rx is still stopped. The new
+# instance has seen no byte since its start, so input_stall=1 comes within the threshold, but its seed of the beat is the stale
+# stamp in the ring header, not "now": input_alive=0 from the start and the reboot is refused again (rej_reboot_blind counts on).
+GWB=$(field "$B1" pid)
+kill -9 "$GWB" 2>/dev/null
+i=0
+while kill -0 "$GWB" 2>/dev/null && [ $i -lt 10 ]; do
+    i=$((i + 1))
+    sleep 1
+done
+on -p $CRIT $APP/tl_gw -n /dev/tl_bl -r /tl_ring_bl -W $D/bl.down -g 1000 -G 71 2> /dev/shmem/gw_bl2.err &
+i=0
+while [ $i -lt 20 ]; do
+    [ "$(field "$(cat /dev/tl_bl 2>/dev/null)" guard_resumes)" = 1 ] && break
+    i=$((i + 1))
+    sleep 1
+done
+latch_wait /dev/tl_bl 10 || { BLK=0; echo "BLIND_BAD restarted gateway never stalled"; }
+B3=$LL
+$APP/tl_propose -q /dev/tl_bl_cmd -o reboot -a 45063 > /dev/shmem/blind_bl3.log 2>&1
+sleep 2
+B4=$(cat /dev/tl_bl 2>/dev/null)
+echo "BLIND_RESTART pid_old=$GWB pid_new=$(field "$B4" pid) input_stall=$(field "$B3" input_stall) input_alive=$(field "$B3" input_alive) guard_resumes=$(field "$B4" guard_resumes) last_verdict=$(field "$B4" last_verdict) rej_reboot_blind=$(field "$B4" rej_reboot_blind) accepted=$(field "$B4" accepted) cmd_written=$(field "$B4" cmd_written)"
+[ -n "$(field "$B4" pid)" ] && [ "$(field "$B4" pid)" != "$GWB" ] || { BLK=0; echo "BLIND_BAD no restart"; }
+want BLIND "$B3" input_stall -eq 1 || BLK=0
+want BLIND "$B3" input_alive -eq 0 || BLK=0
+want BLIND "$B4" guard_resumes -eq 1 || BLK=0
+[ "$(field "$B4" last_verdict)" = reboot:rej_reboot_blind ] || { BLK=0; echo "BLIND_BAD restart last_verdict=$(field "$B4" last_verdict)"; }
+want BLIND "$B4" rej_reboot_blind -eq 2 || BLK=0
+want BLIND "$B4" accepted -eq 0 || BLK=0
+want BLIND "$B4" cmd_written -eq 0 || BLK=0
+slay -s CONT tl_rx </dev/null >/dev/null 2>&1
+blind_poll /dev/tl_bl 1 10 || { BLK=0; echo "BLIND_BAD input_alive never returned to 1"; }
+$APP/tl_propose -q /dev/tl_bl_cmd -o reboot -a 45063 > /dev/shmem/blind_bl2.log 2>&1
+sleep 3
+B2=$(cat /dev/tl_bl 2>/dev/null)
+echo "BLIND_RESUMED input_alive=$(field "$B2" input_alive) last_verdict=$(field "$B2" last_verdict) accepted=$(field "$B2" accepted) cmd_written=$(field "$B2" cmd_written)"
+[ "$(field "$B2" last_verdict)" = reboot:accept ] || { BLK=0; echo "BLIND_BAD resumed last_verdict=$(field "$B2" last_verdict)"; }
+echo "BLIND_RC=$((1 - BLK))"
+[ $BLK = 1 ] || ALLOK=0
+stop_chain bl
+
+# ---------------------------------------------------------------------------------------------------------------------------
+# HANG: a heartbeat for a hung tl_rx, not fighting SLM. plms (QNX's process launch and monitor service; HAM is not
+# in this SDP, see src/tl_rx.c) launches tl_rx -h -K (vm/plms-tl.conf): it replays the recorded board stream into the ring
+# /tl_ring_hb, paced with -P 8000, and beats to plms from its main loop. slm launches only tl_gw -r on /dev/tl_hb (vm/slm-hang.xml).
+# Mid-replay the case STOPS tl_rx (SIGSTOP: alive but hung, no beats). plms misses its beats, stops it (SIGKILL after the stop
+# signal's timeout) and starts it again; the new tl_rx takes the ring over and continues the file at the consumed offset.
+# After the end of the file tl_rx waits, still beating: a quiet tl_rx must NOT be restarted.
+# Pass: a second tl_rx start with taken=1 producer_restarts=1, the hung pid gone, exactly 2 starts in all (no restart while
+# quiet at the end of the file); tl_gw's pid unchanged (slm did not restart it: no fight); the line: frames_ok=11429 (the
+# whole capture, as the uninterrupted replay in the smoke case), every err_* 0, seq_lost=0, seq_unexpected=0, overruns=0,
+# eof=1, rx_restarts=1, alarms >= 1 (the input stall while tl_rx hung).
+HOK=1
+rm -f /dev/shmem/rx_hb.log /dev/shmem/tl_ring_hb
+on -p 75 plms -m 100 -p 75f -s tl_rx $APP/plms-tl.conf > /dev/shmem/plms.out 2>&1 &
+slm -R 30/min $APP/slm-hang.xml &
+rx_starts() { grep -c '^tl_rx: start pid=' /dev/shmem/rx_hb.log 2>/dev/null; }
+rx_last() { sed -n 's/^tl_rx: start pid=\([0-9]*\).*/\1/p' /dev/shmem/rx_hb.log 2>/dev/null | tail -1; }
+HB=""
+i=0
+while [ $i -lt 40 ]; do
+    HB=$(cat /dev/tl_hb 2>/dev/null)
+    F=$(field "$HB" frames_ok)
+    [ -n "$F" ] && [ "$F" -ge 2000 ] && break
+    i=$((i + 1))
+    sleep 1
+done
+GW1=$(field "$HB" pid)
+RX1=$(rx_last)
+echo "HANG_BEFORE rx_pid=$RX1 $HB"
+if [ -n "$RX1" ]; then
+    kill -s STOP "$RX1"
+else
+    HOK=0
+    echo "HANG_BAD no tl_rx start line"
+fi
+RX2=$RX1
+SEEN_STALL=0
+SEEN_BLIND=0
+i=0
+while [ $i -lt 40 ]; do
+    sleep 1
+    L=$(cat /dev/tl_hb 2>/dev/null)
+    [ "$(field "$L" input_stall)" = 1 ] && SEEN_STALL=1
+    [ "$(field "$L" input_alive)" = 0 ] && SEEN_BLIND=1
+    RX2=$(rx_last)
+    [ -n "$RX2" ] && [ "$RX2" != "$RX1" ] && break
+    i=$((i + 1))
+done
+# input_alive=0 (tl_rx not beating) is shown for information only: whether a 1 s sample falls into the window between the
+# missed beats and plms's restart is not deterministic, so it is not a pass condition (lib/tl_cmd host tests cover the rule).
+echo "HANG_RESTART old=$RX1 new=$RX2 stall_seen=$SEEN_STALL blind_seen=$SEEN_BLIND"
+i=0
+while [ $i -lt 60 ]; do
+    HB=$(cat /dev/tl_hb 2>/dev/null)
+    [ "$(field "$HB" eof)" = 1 ] && break
+    i=$((i + 1))
+    sleep 1
+done
+# quiet at the end of the file: tl_rx keeps beating, plms must leave it alone
+sleep 6
+HB=$(cat /dev/tl_hb 2>/dev/null)
+RX3=$(rx_last)
+NST=$(rx_starts)
+sed 's/^/HANG_RX /' /dev/shmem/rx_hb.log
+echo "HANG_PLMS_HEARTBEAT_LOG_LINES $(slog2info -b plms 2>/dev/null | grep -ci heartbeat)"
+echo "HANG_STATS starts=${NST:-0} rx_pid=$RX3 gw_pid_before=$GW1 $HB"
+[ -n "$RX2" ] && [ "$RX2" != "$RX1" ] || { HOK=0; echo "HANG_BAD no restart"; }
+kill -0 "$RX1" 2>/dev/null && { HOK=0; echo "HANG_BAD hung tl_rx still there"; }
+[ "${NST:-0}" = 2 ] || { HOK=0; echo "HANG_BAD starts=${NST:-0} (want 2)"; }
+[ "$RX3" = "$RX2" ] || { HOK=0; echo "HANG_BAD restarted while quiet"; }
+grep "^tl_rx: start pid=$RX2 " /dev/shmem/rx_hb.log | grep -q 'taken=1 producer_restarts=1 ' || { HOK=0; echo "HANG_BAD takeover"; }
+want HANG "$HB" pid -eq "${GW1:-x}" || HOK=0
+want HANG "$HB" frames_ok -eq 11429 || HOK=0
+for k in err_crc err_cobs err_short err_oversize err_version err_length seq_lost seq_unexpected overruns; do
+    want HANG "$HB" $k -eq 0 || HOK=0
+done
+want HANG "$HB" eof -eq 1 || HOK=0
+want HANG "$HB" rx_restarts -eq 1 || HOK=0
+want HANG "$HB" alarms -ge 1 || HOK=0
+want HANG "$HB" input_alive -eq 1 || HOK=0
+# Finding 5 (review 2026-12-09): a tl_rx killed after eof and started again by plms (-K) finds the ring at eof; it must stay
+# alive (not exit, so plms does not restart it again) and keep the ring mapped to beat into it. That start prints no "start"
+# line (it never gets to the input): its own line says "-K: pid=<pid> ring ... is at eof". Pass: that line appears, its pid is
+# a new live process, the old one is gone, and no further tl_rx start line or eof line appears while it waits.
+kill -s KILL "$RX3" 2>/dev/null
+i=0
+while [ $i -lt 30 ]; do
+    grep -q 'is at eof; nothing to continue' /dev/shmem/rx_hb.log 2>/dev/null && break
+    i=$((i + 1))
+    sleep 1
+done
+sleep 4
+RX4=$(sed -n 's/^tl_rx: -K: pid=\([0-9]*\) ring .*is at eof; nothing to continue/\1/p' /dev/shmem/rx_hb.log | tail -1)
+NEOF=$(grep -c 'is at eof; nothing to continue' /dev/shmem/rx_hb.log)
+echo "HANG_EOF_RESTART old=$RX3 new=${RX4:-none} eof_lines=$NEOF starts=$(rx_starts)"
+[ -n "$RX4" ] && [ "$RX4" != "$RX3" ] && kill -0 "$RX4" 2>/dev/null || { HOK=0; echo "HANG_BAD no live tl_rx after the kill at eof"; }
+kill -0 "$RX3" 2>/dev/null && { HOK=0; echo "HANG_BAD killed tl_rx still there"; }
+[ "$NEOF" = 1 ] || { HOK=0; echo "HANG_BAD eof lines=$NEOF (want 1: it stayed up)"; }
+[ "$(rx_starts)" = 2 ] || { HOK=0; echo "HANG_BAD starts=$(rx_starts) (want 2: no start line for the eof take-over)"; }
+echo "HANG_RC=$((1 - HOK))"
+[ $HOK = 1 ] || ALLOK=0
+slay -s KILL slm </dev/null >/dev/null 2>&1
+slay -s KILL plms </dev/null >/dev/null 2>&1
+slay -s KILL tl_gw </dev/null >/dev/null 2>&1
+slay -s KILL tl_rx </dev/null >/dev/null 2>&1
+
+rm -rf $D
+echo "GUARD_ALL_RC=$((1 - ALLOK))"

@@ -1,0 +1,78 @@
+# Live ring kill test of 2026-12-10 (attended, NUCLEO board over USB/IP into the QNX VM, 20 kills asked), tree: ce54f18
+# plus documentation edits. NOT a valid final run, kept on purpose: the USB/IP link between the host and the VM's
+# Linux side reset during the run (host kernel log: "vhci_hcd: connection reset by peer"; the device came back by itself
+# under another name). The stream went silent after kill 14: frames_before= stays 24223 for kills 15 to 20, tl_gw
+# reports "input stall" and KILL_END shows input_stall=1. The script of that time still printed KILL_RC=0, because every
+# check it made holds on a silent input (no frame lost, every kill restarted). What this log supports: kills 1 to 14
+# with frames arriving, 0 lost; kills 15 to 20 prove nothing about frames. The script was changed after this run: a kill
+# with no new frame since the kill before, or input_stall=1 at the end, now fails the run (KILL_BAD stream silent,
+# vm/post_start.killring). The valid run on the final code is docs/runs/2026-12-11-killring-live-final.txt.
+# Console of the run from KILL_BEGIN to KILL_RC, unfiltered.
+KILL_BEGIN mode=ring kills=20 interval=14
+COM2_STTY Name: /dev/ser2 Type: serial Opens: 1 +hupcl +cread -clocal -isig -icanon -iexten -echo -echoe -echok -echoke -echonl -echoctl -noflsh -flusho -ignbrk -brkint -ignpar -parmrk -istrip -inlcr -igncr -icrnl +imaxbel -opost +onlcr -isflow -osflow -ihflow -ohflow intr=^C quit=^\ erase=^? kill=^U eof=^D eol=^- eol2=^- swtch=^- start=^Q stop=^S susp=^Z dsusp=^- reprint=^- discard=^- werase=^- lnext=^V min=01 time=00 fwd=^- login=^- pr1=^[ pr2=5B pr3=^- pr4=^- sf1=^- sf2=^- sf3=^- sf4=^- left=44 right=43 up=41 down=42 ins=40 del=50 rub=^- can=^- home=48 end=59 par=none +inpck bits=8 stopb=1 baud=115200 rows=0,0
+tl_rx: start pid=294933 ring=/tl_ring taken=0 producer_restarts=0 consumed=0 heartbeat=0
+KILL_WARMUP_T t=1 frames_ok=205 errs=0 seq_lost=0 sync_discarded=17
+KILL_WARMUP_T t=2 frames_ok=312 errs=0 seq_lost=0 sync_discarded=17
+KILL_WARMUP_T t=3 frames_ok=419 errs=0 seq_lost=0 sync_discarded=17
+KILL_WARMUP_T t=4 frames_ok=526 errs=0 seq_lost=0 sync_discarded=17
+KILL_WARMUP_T t=5 frames_ok=633 errs=0 seq_lost=0 sync_discarded=17
+KILL_WARMUP_T t=6 frames_ok=741 errs=0 seq_lost=0 sync_discarded=17
+KILL_WARMUP_T t=7 frames_ok=847 errs=0 seq_lost=0 sync_discarded=17
+KILL_WARMUP_T t=8 frames_ok=954 errs=0 seq_lost=0 sync_discarded=17
+KILL_WARMUP_T t=9 frames_ok=1060 errs=0 seq_lost=0 sync_discarded=17
+KILL_WARMUP_T t=10 frames_ok=1167 errs=0 seq_lost=0 sync_discarded=17
+KILL_WARMUP frames_ok=1168 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=40647 last_seq=41814 sync_discarded=17 alarms=0 sender_restarts=0 reset_cause=- prev_fault=- overruns=0 restarts_resumed=0 pid=294934 input_err=0 eof=0 input_stall=0 guard=off proposals=0 accepted=0 cmd_written=0 frames_written=0 write_err=0 acked=0 ack_not_applied=0 acks_stale=0 retries=0 node_unresponsive=0 reboots_seen=0 reboots_cancelled=0 acks_dropped=0 input_alive=1 rej_opcode=0 rej_arg=0 rej_rate=0 rej_safe_rate=0 rej_reboot_talking=0 rej_reboot_alarm=0 rej_reboot_rate=0 rej_busy=0 rej_queue_full=0 rej_no_downlink=0 rej_reboot_blind=0 devctl_bad=0 node_mode=-1 node_period_ms=-1 node_rx_bad=-1 last_verdict=- rx_restarts=0 bat_frames=11 bat_mv=53100 bat_ma=-12500 bat_soc=51 bat_temp_cdeg=2169 bat_alarm_bits=0x0000 bat_alarm_edges=0 bat_bad=0 ring_wakes_bell=1444 ring_wakes_deadline=0 guard_resumes=0 inflight_dropped=0 guard_restore=none guard_save_err=0 last_cmd_seq=-1 last_ack_seq=-1 last_ack_status=-1 alarm_latched=0 bat_stale=0 cmd_inflight=none
+KILL_WARMUP_ERRS=0 seq_lost=0 seq_unexpected=0
+KILL_START frames_ok=1168 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=40647 last_seq=41814 sync_discarded=17 alarms=0 sender_restarts=0 reset_cause=- prev_fault=- overruns=0 restarts_resumed=0 pid=294934 input_err=0 eof=0 input_stall=0 guard=off proposals=0 accepted=0 cmd_written=0 frames_written=0 write_err=0 acked=0 ack_not_applied=0 acks_stale=0 retries=0 node_unresponsive=0 reboots_seen=0 reboots_cancelled=0 acks_dropped=0 input_alive=1 rej_opcode=0 rej_arg=0 rej_rate=0 rej_safe_rate=0 rej_reboot_talking=0 rej_reboot_alarm=0 rej_reboot_rate=0 rej_busy=0 rej_queue_full=0 rej_no_downlink=0 rej_reboot_blind=0 devctl_bad=0 node_mode=-1 node_period_ms=-1 node_rx_bad=-1 last_verdict=- rx_restarts=0 bat_frames=11 bat_mv=53100 bat_ma=-12500 bat_soc=51 bat_temp_cdeg=2169 bat_alarm_bits=0x0000 bat_alarm_edges=0 bat_bad=0 ring_wakes_bell=1444 ring_wakes_deadline=0 guard_resumes=0 inflight_dropped=0 guard_restore=none guard_save_err=0 last_cmd_seq=-1 last_ack_seq=-1 last_ack_status=-1 alarm_latched=0 bat_stale=0 cmd_inflight=none
+slm: Component 'tl_gw' (pid 294934) terminated by uncaught signal 9
+RING_KILL n=1 old=294934 new=684054 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=2674 frames_after=2779
+slm: Component 'tl_gw' (pid 684054) terminated by uncaught signal 9
+RING_KILL n=2 old=684054 new=741398 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=4242 frames_after=4346
+slm: Component 'tl_gw' (pid 741398) terminated by uncaught signal 9
+RING_KILL n=3 old=741398 new=798742 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=5809 frames_after=5915
+slm: Component 'tl_gw' (pid 798742) terminated by uncaught signal 9
+RING_KILL n=4 old=798742 new=856086 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=7377 frames_after=7483
+slm: Component 'tl_gw' (pid 856086) terminated by uncaught signal 9
+RING_KILL n=5 old=856086 new=913430 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=8946 frames_after=9053
+slm: Component 'tl_gw' (pid 913430) terminated by uncaught signal 9
+RING_KILL n=6 old=913430 new=970774 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=10516 frames_after=10624
+slm: Component 'tl_gw' (pid 970774) terminated by uncaught signal 9
+RING_KILL n=7 old=970774 new=1028118 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=12086 frames_after=12192
+slm: Component 'tl_gw' (pid 1028118) terminated by uncaught signal 9
+RING_KILL n=8 old=1028118 new=1085462 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=13655 frames_after=13760
+slm: Component 'tl_gw' (pid 1085462) terminated by uncaught signal 9
+RING_KILL n=9 old=1085462 new=1142806 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=15223 frames_after=15328
+slm: Component 'tl_gw' (pid 1142806) terminated by uncaught signal 9
+RING_KILL n=10 old=1142806 new=1200150 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=16792 frames_after=16896
+slm: Component 'tl_gw' (pid 1200150) terminated by uncaught signal 9
+RING_KILL n=11 old=1200150 new=1257494 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=18359 frames_after=18464
+slm: Component 'tl_gw' (pid 1257494) terminated by uncaught signal 9
+RING_KILL n=12 old=1257494 new=1314838 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=19928 frames_after=20032
+slm: Component 'tl_gw' (pid 1314838) terminated by uncaught signal 9
+RING_KILL n=13 old=1314838 new=1372182 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=21495 frames_after=21601
+slm: Component 'tl_gw' (pid 1372182) terminated by uncaught signal 9
+RING_KILL n=14 old=1372182 new=1429526 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=23065 frames_after=23170
+tl_gw: input stall on ring /tl_ring (no byte for more than 2000 ms)
+slm: Component 'tl_gw' (pid 1429526) terminated by uncaught signal 9
+RING_KILL n=15 old=1429526 new=1486870 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=24223 frames_after=24223
+tl_gw: input stall on ring /tl_ring (no byte for more than 2000 ms)
+slm: Component 'tl_gw' (pid 1486870) terminated by uncaught signal 9
+RING_KILL n=16 old=1486870 new=1544214 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=24223 frames_after=24223
+tl_gw: input stall on ring /tl_ring (no byte for more than 2000 ms)
+slm: Component 'tl_gw' (pid 1544214) terminated by uncaught signal 9
+RING_KILL n=17 old=1544214 new=1601558 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=24223 frames_after=24223
+tl_gw: input stall on ring /tl_ring (no byte for more than 2000 ms)
+slm: Component 'tl_gw' (pid 1601558) terminated by uncaught signal 9
+RING_KILL n=18 old=1601558 new=1658902 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=24223 frames_after=24223
+tl_gw: input stall on ring /tl_ring (no byte for more than 2000 ms)
+slm: Component 'tl_gw' (pid 1658902) terminated by uncaught signal 9
+RING_KILL n=19 old=1658902 new=1716246 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=24223 frames_after=24223
+tl_gw: input stall on ring /tl_ring (no byte for more than 2000 ms)
+slm: Component 'tl_gw' (pid 1716246) terminated by uncaught signal 9
+RING_KILL n=20 old=1716246 new=1773590 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=24223 frames_after=24223
+tl_gw: input stall on ring /tl_ring (no byte for more than 2000 ms)
+KILL_END frames_ok=24223 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=40647 last_seq=64869 sync_discarded=17 alarms=6 sender_restarts=0 reset_cause=- prev_fault=- overruns=0 restarts_resumed=20 pid=1773590 input_err=0 eof=0 input_stall=1 guard=off proposals=0 accepted=0 cmd_written=0 frames_written=0 write_err=0 acked=0 ack_not_applied=0 acks_stale=0 retries=0 node_unresponsive=0 reboots_seen=0 reboots_cancelled=0 acks_dropped=0 input_alive=1 rej_opcode=0 rej_arg=0 rej_rate=0 rej_safe_rate=0 rej_reboot_talking=0 rej_reboot_alarm=0 rej_reboot_rate=0 rej_busy=0 rej_queue_full=0 rej_no_downlink=0 rej_reboot_blind=0 devctl_bad=0 node_mode=-1 node_period_ms=-1 node_rx_bad=-1 last_verdict=- rx_restarts=0 bat_frames=239 bat_mv=48200 bat_ma=-12500 bat_soc=2 bat_temp_cdeg=2167 bat_alarm_bits=0x0004 bat_alarm_edges=5 bat_bad=0 ring_wakes_bell=0 ring_wakes_deadline=13 guard_resumes=0 inflight_dropped=0 guard_restore=none guard_save_err=0 last_cmd_seq=-1 last_ack_seq=-1 last_ack_status=-1 alarm_latched=0 bat_stale=1 cmd_inflight=none
+KILL_LOST=0
+KILL_COUNT_CHECK frames_growth=23055 seq_growth_mod=23055
+KILL_RING kills=20 of=20 frames_ok=24223 seq_lost=0 overruns=0 restarts_resumed=20
+KILL_RC=0

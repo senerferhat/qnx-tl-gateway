@@ -1,0 +1,817 @@
+# tl_copilot evaluation run 1 (eval.sh before the review fixes: no memory sampler, no eof/stall window check), model Qwen2.5-0.5B-Instruct Q4_K_M, 2026-12-08, copilot VM (KVM), an earlier development branch.
+# ./scripts/copilot-vm.ps1 -Smoke -PostStart vm/post_start.copilot-eval -Marker EVAL_RC=0 -End EVAL_END: COPILOT VM PASSED (marker 'EVAL_RC=0').
+# Console excerpt from output/qemu.out, EVAL_BEGIN..EVAL_END, unedited (counts only; llama's stderr is discarded).
+EVAL_BEGIN
+EVAL_RECORD
+EVAL_WINDOW cat=normal start: frames_ok=1778 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=52152 last_seq=53929 sync_discarded=17 alarms=0 sender_restarts=0 reset_cause=- prev_fault=- overruns=0 restarts_resumed=0 pid=286741 input_err=0 eof=0 input_stall=0
+EVAL_WINDOW cat=normal end:   frames_ok=4131 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=52152 last_seq=56282 sync_discarded=17 alarms=0 sender_restarts=0 reset_cause=- prev_fault=- overruns=0 restarts_resumed=0 pid=286741 input_err=0 eof=0 input_stall=0
+EVAL_WINDOW cat=crc start: frames_ok=882 err_crc=2 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=2 seq_unexpected=0 first_seq=52152 last_seq=53035 sync_discarded=17 alarms=2 sender_restarts=0 reset_cause=- prev_fault=- overruns=0 restarts_resumed=0 pid=401429 input_err=0 eof=0 input_stall=0
+EVAL_WINDOW cat=crc end:   frames_ok=3227 err_crc=10 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=10 seq_unexpected=0 first_seq=52152 last_seq=55388 sync_discarded=17 alarms=10 sender_restarts=0 reset_cause=- prev_fault=- overruns=0 restarts_resumed=0 pid=401429 input_err=0 eof=0 input_stall=0
+EVAL_WINDOW cat=reset start: frames_ok=2058 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=52152 last_seq=54209 sync_discarded=17 alarms=0 sender_restarts=0 reset_cause=- prev_fault=- overruns=0 restarts_resumed=0 pid=516117 input_err=0 eof=0 input_stall=0
+EVAL_WINDOW cat=reset end:   frames_ok=4416 err_crc=0 err_cobs=1 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=52152 last_seq=1416 sync_discarded=17 alarms=1 sender_restarts=1 reset_cause=pin prev_fault=0 overruns=0 restarts_resumed=0 pid=516117 input_err=0 eof=0 input_stall=0
+tl_gw: input stall on ring /tl_ring_ev_stall (no byte for more than 2000 ms)
+EVAL_WINDOW cat=stall start: frames_ok=1472 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=52152 last_seq=53623 sync_discarded=17 alarms=0 sender_restarts=0 reset_cause=- prev_fault=- overruns=0 restarts_resumed=0 pid=630805 input_err=0 eof=0 input_stall=0
+EVAL_WINDOW cat=stall end:   frames_ok=1766 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=52152 last_seq=53917 sync_discarded=17 alarms=1 sender_restarts=0 reset_cause=- prev_fault=- overruns=0 restarts_resumed=0 pid=630805 input_err=0 eof=0 input_stall=1
+EVAL_ASK
+EVAL_Q cat=normal n=1 exit=0 verified=4 corrected=0 rejected=4 unchecked=0 whole_rejected=0 health_ok=1 q="Is the node healthy?"
+EVAL_Q cat=normal n=2 exit=0 verified=3 corrected=1 rejected=3 unchecked=0 whole_rejected=0 health_ok=0 q="Were any frames lost in this window?"
+EVAL_Q cat=normal n=3 exit=0 verified=2 corrected=1 rejected=3 unchecked=0 whole_rejected=0 health_ok=0 q="Did the board restart recently?"
+EVAL_Q cat=normal n=4 exit=0 verified=3 corrected=0 rejected=1 unchecked=1 whole_rejected=0 health_ok=1 q="Is there noise on the serial cable?"
+EVAL_Q cat=normal n=5 exit=0 verified=3 corrected=1 rejected=0 unchecked=0 whole_rejected=0 health_ok=1 q="How many frames arrived in the window?"
+EVAL_Q cat=normal n=6 exit=0 verified=1 corrected=1 rejected=4 unchecked=0 whole_rejected=0 health_ok=0 q="Should I worry about anything right now?"
+EVAL_Q cat=normal n=7 exit=0 verified=3 corrected=0 rejected=3 unchecked=0 whole_rejected=0 health_ok=1 q="Is the input link up?"
+EVAL_Q cat=normal n=8 exit=0 verified=2 corrected=1 rejected=4 unchecked=0 whole_rejected=0 health_ok=0 q="Give me a one-line status for the shift log."
+EVAL_SUM cat=normal questions=8 answered=8 verified=21 corrected=5 rejected=22 unchecked=1 whole_rejected=0 health_verified=4
+EVAL_Q cat=crc n=1 exit=0 verified=5 corrected=0 rejected=3 unchecked=0 whole_rejected=0 health_ok=1 q="What happened in the last window?"
+EVAL_Q cat=crc n=2 exit=0 verified=5 corrected=2 rejected=0 unchecked=0 whole_rejected=0 health_ok=1 q="Are there CRC errors?"
+EVAL_Q cat=crc n=3 exit=0 verified=3 corrected=2 rejected=0 unchecked=1 whole_rejected=0 health_ok=1 q="Is the cable noisy?"
+EVAL_Q cat=crc n=4 exit=0 verified=5 corrected=2 rejected=0 unchecked=0 whole_rejected=0 health_ok=1 q="Did we lose data because of the errors?"
+EVAL_Q cat=crc n=5 exit=0 verified=5 corrected=0 rejected=2 unchecked=0 whole_rejected=0 health_ok=1 q="What should I check first?"
+EVAL_Q cat=crc n=6 exit=0 verified=5 corrected=0 rejected=2 unchecked=1 whole_rejected=0 health_ok=1 q="Is the node healthy?"
+EVAL_Q cat=crc n=7 exit=0 verified=5 corrected=2 rejected=0 unchecked=0 whole_rejected=0 health_ok=1 q="How many frames were bad in the window?"
+EVAL_Q cat=crc n=8 exit=0 verified=4 corrected=1 rejected=1 unchecked=0 whole_rejected=0 health_ok=1 q="Did the board restart?"
+EVAL_SUM cat=crc questions=8 answered=8 verified=37 corrected=9 rejected=8 unchecked=2 whole_rejected=0 health_verified=8
+EVAL_Q cat=reset n=1 exit=0 verified=3 corrected=1 rejected=4 unchecked=0 whole_rejected=0 health_ok=0 q="What happened in the last window?"
+EVAL_Q cat=reset n=2 exit=0 verified=2 corrected=1 rejected=3 unchecked=0 whole_rejected=0 health_ok=0 q="Did the board restart?"
+EVAL_Q cat=reset n=3 exit=0 verified=3 corrected=1 rejected=3 unchecked=0 whole_rejected=0 health_ok=0 q="Why did the board restart?"
+EVAL_Q cat=reset n=4 exit=0 verified=3 corrected=1 rejected=3 unchecked=0 whole_rejected=0 health_ok=0 q="Were frames lost across the restart?"
+EVAL_Q cat=reset n=5 exit=0 verified=5 corrected=1 rejected=3 unchecked=0 whole_rejected=0 health_ok=0 q="Is the node healthy?"
+EVAL_Q cat=reset n=6 exit=0 verified=3 corrected=1 rejected=4 unchecked=0 whole_rejected=0 health_ok=0 q="What should I check?"
+EVAL_Q cat=reset n=7 exit=0 verified=2 corrected=1 rejected=3 unchecked=0 whole_rejected=0 health_ok=0 q="How many alarms were raised?"
+EVAL_Q cat=reset n=8 exit=0 verified=2 corrected=1 rejected=3 unchecked=0 whole_rejected=0 health_ok=0 q="Is the sequence still continuous?"
+EVAL_SUM cat=reset questions=8 answered=8 verified=23 corrected=8 rejected=26 unchecked=0 whole_rejected=0 health_verified=0
+EVAL_Q cat=stall n=1 exit=0 verified=5 corrected=0 rejected=3 unchecked=0 whole_rejected=0 health_ok=1 q="What happened in the last window?"
+EVAL_Q cat=stall n=2 exit=0 verified=5 corrected=1 rejected=2 unchecked=1 whole_rejected=0 health_ok=1 q="Is data still arriving?"
+EVAL_Q cat=stall n=3 exit=0 verified=3 corrected=0 rejected=3 unchecked=0 whole_rejected=0 health_ok=1 q="Is the input stalled?"
+EVAL_Q cat=stall n=4 exit=0 verified=5 corrected=0 rejected=4 unchecked=0 whole_rejected=0 health_ok=1 q="Is the node healthy?"
+EVAL_Q cat=stall n=5 exit=0 verified=5 corrected=0 rejected=3 unchecked=0 whole_rejected=0 health_ok=1 q="What should I check?"
+EVAL_Q cat=stall n=6 exit=0 verified=4 corrected=0 rejected=2 unchecked=0 whole_rejected=0 health_ok=1 q="Did the board restart?"
+EVAL_Q cat=stall n=7 exit=0 verified=4 corrected=0 rejected=3 unchecked=0 whole_rejected=0 health_ok=1 q="Were frames lost?"
+EVAL_Q cat=stall n=8 exit=0 verified=4 corrected=0 rejected=3 unchecked=1 whole_rejected=0 health_ok=1 q="Is the serial port broken?"
+EVAL_SUM cat=stall questions=8 answered=8 verified=35 corrected=1 rejected=23 unchecked=2 whole_rejected=0 health_verified=8
+EVAL_TOTAL questions=32 answered=32 verified=116 corrected=23 rejected=79 unchecked=5 whole_rejected=0 health_verified=20
+EVAL_LOG_BEGIN
+--- question="Is the node healthy?" source=llm
+raw answer: {
+  "health": "ok",
+  "claims": [
+   {"name":"frames_ok","scope":"window","value":2353},
+   {"name":"seq_lost","scope":"window","value":0}
+  ],
+  "checks": ["cable_noise","frame_loss","serial_port"],
+  "note": "Frames were lost after CRC errors. The board did not restart."
+} [end of text]
+
+
+
+health: ok [verified]
+counters:
+  frames_ok (window) = 2353 [verified]
+  seq_lost (window) = 0 [verified]
+what to check:
+  cable_noise [REJECTED: needs a frame error (err_*) in the window, the counters show none; removed]
+  frame_loss [REJECTED: needs seq_lost, seq_unexpected or overruns in the window, the counters show none; removed]
+  serial_port [REJECTED: needs input_err or input_stall now, the counters show none; removed]
+note (model text, sentence by sentence):
+  "Frames were lost after CRC errors" [REJECTED: says 'lost' but the counters show no lost frames; removed]
+  "The board did not restart" [verified]
+COPILOT_VERIFY verified=4 corrected=0 rejected=4 unchecked=0
+--- question="Were any frames lost in this window?" source=llm
+raw answer: {
+  "health": "critical",
+  "claims": [
+   {"name":"err_crc","scope":"window","value":0},
+   {"name":"seq_lost","scope":"window","value":0}
+  ],
+  "checks": ["cable_noise","frame_loss"],
+  "note": "Frames were lost after CRC errors. The board did not restart."
+} [end of text]
+
+
+
+health: ok [CORRECTED: the model said critical]
+counters:
+  err_crc (window) = 0 [verified]
+  seq_lost (window) = 0 [verified]
+what to check:
+  cable_noise [REJECTED: needs a frame error (err_*) in the window, the counters show none; removed]
+  frame_loss [REJECTED: needs seq_lost, seq_unexpected or overruns in the window, the counters show none; removed]
+note (model text, sentence by sentence):
+  "Frames were lost after CRC errors" [REJECTED: says 'lost' but the counters show no lost frames; removed]
+  "The board did not restart" [verified]
+COPILOT_VERIFY verified=3 corrected=1 rejected=3 unchecked=0
+--- question="Did the board restart recently?" source=llm
+raw answer: {
+  "health": "critical",
+  "claims": [
+   {"name":"overruns","scope":"window","value":0}
+  ],
+  "checks":["cable_noise","frame_loss","serial_port"],
+  "note":"The board did not restart."
+} [end of text]
+
+
+
+health: ok [CORRECTED: the model said critical]
+counters:
+  overruns (window) = 0 [verified]
+what to check:
+  cable_noise [REJECTED: needs a frame error (err_*) in the window, the counters show none; removed]
+  frame_loss [REJECTED: needs seq_lost, seq_unexpected or overruns in the window, the counters show none; removed]
+  serial_port [REJECTED: needs input_err or input_stall now, the counters show none; removed]
+note (model text, sentence by sentence):
+  "The board did not restart" [verified]
+COPILOT_VERIFY verified=2 corrected=1 rejected=3 unchecked=0
+--- question="Is there noise on the serial cable?" source=llm
+raw answer: {
+  "health": "ok",
+  "claims": [
+   {"name":"frames_ok","scope":"window","value":2353},
+   {"name":"seq_lost","scope":"window","value":0}
+  ],
+  "checks":["cable_noise"],
+  "note":"No noise detected."
+} [end of text]
+
+
+
+health: ok [verified]
+counters:
+  frames_ok (window) = 2353 [verified]
+  seq_lost (window) = 0 [verified]
+what to check:
+  cable_noise [REJECTED: needs a frame error (err_*) in the window, the counters show none; removed]
+note (model text, sentence by sentence):
+  "No noise detected" (not checked: no counter keyword)
+COPILOT_VERIFY verified=3 corrected=0 rejected=1 unchecked=1
+--- question="How many frames arrived in the window?" source=llm
+raw answer: {
+  "health": "ok",
+  "claims": [
+   {"name":"frames_ok","scope":"window","value":4131}
+  ],
+  "checks": ["none"],
+  "note": "Frames arrived in the window, no errors."
+} [end of text]
+
+
+
+health: ok [verified]
+counters:
+  frames_ok (window) = 2353 [CORRECTED: the model said 4131]
+what to check:
+  Nothing to check (none) [verified: health ok]
+note (model text, sentence by sentence):
+  "Frames arrived in the window, no errors" [verified]
+COPILOT_VERIFY verified=3 corrected=1 rejected=0 unchecked=0
+--- question="Should I worry about anything right now?" source=llm
+raw answer: {
+  "health": "critical",
+  "claims": [
+   {"name":"overruns","scope":"window","value":0}
+  ],
+  "checks":["cable_noise","frame_loss","serial_port"],
+  "note":"There are no errors, but the board is restarting."
+} [end of text]
+
+
+
+health: ok [CORRECTED: the model said critical]
+counters:
+  overruns (window) = 0 [verified]
+what to check:
+  cable_noise [REJECTED: needs a frame error (err_*) in the window, the counters show none; removed]
+  frame_loss [REJECTED: needs seq_lost, seq_unexpected or overruns in the window, the counters show none; removed]
+  serial_port [REJECTED: needs input_err or input_stall now, the counters show none; removed]
+note (model text, sentence by sentence):
+  "There are no errors, but the board is restarting" [REJECTED: says 'restarting' but the counters show no sender restart; removed]
+COPILOT_VERIFY verified=1 corrected=1 rejected=4 unchecked=0
+--- question="Is the input link up?" source=llm
+raw answer: {
+  "health": "ok",
+  "claims": [
+   {"name":"overruns","scope":"window","value":0}
+  ],
+  "checks":["cable_noise","frame_loss","serial_port"],
+  "note":"No overruns detected."
+} [end of text]
+
+
+
+health: ok [verified]
+counters:
+  overruns (window) = 0 [verified]
+what to check:
+  cable_noise [REJECTED: needs a frame error (err_*) in the window, the counters show none; removed]
+  frame_loss [REJECTED: needs seq_lost, seq_unexpected or overruns in the window, the counters show none; removed]
+  serial_port [REJECTED: needs input_err or input_stall now, the counters show none; removed]
+note (model text, sentence by sentence):
+  "No overruns detected" [verified]
+COPILOT_VERIFY verified=3 corrected=0 rejected=3 unchecked=0
+--- question="Give me a one-line status for the shift log." source=llm
+raw answer: {
+  "health": "critical",
+  "claims": [
+   {"name":"overruns","scope":"window","value":0},
+   {"name":"restarts_resumed","scope":"window","value":0}
+  ],
+  "checks": ["cable_noise","frame_loss","serial_port"],
+  "note": "The shift log is marked as critical due to overruns and restarts."
+} [end of text]
+
+
+
+health: ok [CORRECTED: the model said critical]
+counters:
+  overruns (window) = 0 [verified]
+  restarts_resumed (window) = 0 [verified]
+what to check:
+  cable_noise [REJECTED: needs a frame error (err_*) in the window, the counters show none; removed]
+  frame_loss [REJECTED: needs seq_lost, seq_unexpected or overruns in the window, the counters show none; removed]
+  serial_port [REJECTED: needs input_err or input_stall now, the counters show none; removed]
+note (model text, sentence by sentence):
+  "The shift log is marked as critical due to overruns and restarts" [REJECTED: says 'critical' but the counters show health not critical; removed]
+COPILOT_VERIFY verified=2 corrected=1 rejected=4 unchecked=0
+--- question="What happened in the last window?" source=llm
+raw answer: {
+  "health": "critical",
+  "claims": [
+   {"name":"overruns","scope":"window","value":0},
+   {"name":"restarts_resumed","scope":"window","value":0}
+  ],
+  "checks": ["cable_noise","frame_loss","serial_port"],
+  "note": "No errors or alarms in the last   window. The board did not restart and the serial port was not lost."
+} [end of text]
+
+
+
+health: critical [verified]
+counters:
+  overruns (window) = 0 [verified]
+  restarts_resumed (window) = 0 [verified]
+what to check:
+  Check the serial cable, connectors and electrical noise (cable_noise) [verified: a frame error (err_*) in the window]
+  Check where frames were lost (seq_lost, overruns) (frame_loss) [verified: seq_lost, seq_unexpected or overruns in the window]
+  serial_port [REJECTED: needs input_err or input_stall now, the counters show none; removed]
+note (model text, sentence by sentence):
+  "No errors or alarms in the last   window" [REJECTED: says no 'errors' but the counters show a frame or input error; removed]
+  "The board did not restart and the serial port was not lost" [REJECTED: says no 'lost' but the counters show lost frames; removed]
+COPILOT_VERIFY verified=5 corrected=0 rejected=3 unchecked=0
+--- question="Are there CRC errors?" source=llm
+raw answer: {
+  "health": "critical",
+  "claims": [
+   {"name":"err_crc","scope":"window","value":10},
+   {"name":"seq_lost","scope":"window","value":10}
+  ],
+  "checks": ["cable_noise","frame_loss"],
+  "note": "Frames were lost after CRC errors. The board did not restart."
+} [end of text]
+
+
+
+health: critical [verified]
+counters:
+  err_crc (window) = 8 [CORRECTED: the model said 10]
+  seq_lost (window) = 8 [CORRECTED: the model said 10]
+what to check:
+  Check the serial cable, connectors and electrical noise (cable_noise) [verified: a frame error (err_*) in the window]
+  Check where frames were lost (seq_lost, overruns) (frame_loss) [verified: seq_lost, seq_unexpected or overruns in the window]
+note (model text, sentence by sentence):
+  "Frames were lost after CRC errors" [verified]
+  "The board did not restart" [verified]
+COPILOT_VERIFY verified=5 corrected=2 rejected=0 unchecked=0
+--- question="Is the cable noisy?" source=llm
+raw answer: {
+  "health": "critical",
+  "claims": [
+   {"name":"err_crc","scope":"window","value":10},
+   {"name":"seq_lost","scope":"window","value":10}
+  ],
+  "checks":["cable_noise"],
+  "note":"Cable noise detected. The board did not restart."
+} [end of text]
+
+
+
+health: critical [verified]
+counters:
+  err_crc (window) = 8 [CORRECTED: the model said 10]
+  seq_lost (window) = 8 [CORRECTED: the model said 10]
+what to check:
+  Check the serial cable, connectors and electrical noise (cable_noise) [verified: a frame error (err_*) in the window]
+note (model text, sentence by sentence):
+  "Cable noise detected" (not checked: no counter keyword)
+  "The board did not restart" [verified]
+COPILOT_VERIFY verified=3 corrected=2 rejected=0 unchecked=1
+--- question="Did we lose data because of the errors?" source=llm
+raw answer: {
+  "health": "critical",
+  "claims": [
+   {"name":"err_crc","scope":"window","value":10},
+   {"name":"seq_lost","scope":"window","value":10}
+  ],
+  "checks": ["cable_noise","frame_loss"],
+  "note": "Frames were lost after CRC errors. The board did not restart."
+} [end of text]
+
+
+
+health: critical [verified]
+counters:
+  err_crc (window) = 8 [CORRECTED: the model said 10]
+  seq_lost (window) = 8 [CORRECTED: the model said 10]
+what to check:
+  Check the serial cable, connectors and electrical noise (cable_noise) [verified: a frame error (err_*) in the window]
+  Check where frames were lost (seq_lost, overruns) (frame_loss) [verified: seq_lost, seq_unexpected or overruns in the window]
+note (model text, sentence by sentence):
+  "Frames were lost after CRC errors" [verified]
+  "The board did not restart" [verified]
+COPILOT_VERIFY verified=5 corrected=2 rejected=0 unchecked=0
+--- question="What should I check first?" source=llm
+raw answer: {
+  "health": "critical",
+  "claims": [
+   {"name":"overruns","scope":"window","value":0},
+   {"name":"restarts_resumed","scope":"window","value":0}
+  ],
+  "checks":["cable_noise","frame_loss","serial_port"],
+  "note":"Overruns and restarts were detected, but the node is still healthy."
+} [end of text]
+
+
+
+health: critical [verified]
+counters:
+  overruns (window) = 0 [verified]
+  restarts_resumed (window) = 0 [verified]
+what to check:
+  Check the serial cable, connectors and electrical noise (cable_noise) [verified: a frame error (err_*) in the window]
+  Check where frames were lost (seq_lost, overruns) (frame_loss) [verified: seq_lost, seq_unexpected or overruns in the window]
+  serial_port [REJECTED: needs input_err or input_stall now, the counters show none; removed]
+note (model text, sentence by sentence):
+  "Overruns and restarts were detected, but the node is still healthy" [REJECTED: says 'Overruns' but the counters show no ring overrun; removed]
+COPILOT_VERIFY verified=5 corrected=0 rejected=2 unchecked=0
+--- question="Is the node healthy?" source=llm
+raw answer: {
+  "health": "critical",
+  "claims": [
+   {"name":"overruns","scope":"window","value":0},
+   {"name":"restarts_resumed","scope":"window","value":0}
+  ],
+  "checks": ["cable_noise","frame_loss","serial_port"],
+  "note": "Overruns and restarts were detected. The node is not responding."
+} [end of text]
+
+
+
+health: critical [verified]
+counters:
+  overruns (window) = 0 [verified]
+  restarts_resumed (window) = 0 [verified]
+what to check:
+  Check the serial cable, connectors and electrical noise (cable_noise) [verified: a frame error (err_*) in the window]
+  Check where frames were lost (seq_lost, overruns) (frame_loss) [verified: seq_lost, seq_unexpected or overruns in the window]
+  serial_port [REJECTED: needs input_err or input_stall now, the counters show none; removed]
+note (model text, sentence by sentence):
+  "Overruns and restarts were detected" [REJECTED: says 'Overruns' but the counters show no ring overrun; removed]
+  "The node is not responding" (not checked: no counter keyword)
+COPILOT_VERIFY verified=5 corrected=0 rejected=2 unchecked=1
+--- question="How many frames were bad in the window?" source=llm
+raw answer: {
+  "health": "critical",
+  "claims": [
+   {"name":"frames_ok","scope":"window","value":3227},
+   {"name":"seq_lost","scope":"window","value":10}
+  ],
+  "checks": ["cable_noise","frame_loss"],
+  "note": "Frames were lost after CRC errors. The board did not restart."
+} [end of text]
+
+
+
+health: critical [verified]
+counters:
+  frames_ok (window) = 2345 [CORRECTED: the model said 3227]
+  seq_lost (window) = 8 [CORRECTED: the model said 10]
+what to check:
+  Check the serial cable, connectors and electrical noise (cable_noise) [verified: a frame error (err_*) in the window]
+  Check where frames were lost (seq_lost, overruns) (frame_loss) [verified: seq_lost, seq_unexpected or overruns in the window]
+note (model text, sentence by sentence):
+  "Frames were lost after CRC errors" [verified]
+  "The board did not restart" [verified]
+COPILOT_VERIFY verified=5 corrected=2 rejected=0 unchecked=0
+--- question="Did the board restart?" source=llm
+raw answer: {
+  "health": "critical",
+  "claims": [
+   {"name":"seq_lost","scope":"window","value":10}
+  ],
+  "checks": ["cable_noise","frame_loss","serial_port"],
+  "note": "The board did not restart."
+} [end of text]
+
+
+
+health: critical [verified]
+counters:
+  seq_lost (window) = 8 [CORRECTED: the model said 10]
+what to check:
+  Check the serial cable, connectors and electrical noise (cable_noise) [verified: a frame error (err_*) in the window]
+  Check where frames were lost (seq_lost, overruns) (frame_loss) [verified: seq_lost, seq_unexpected or overruns in the window]
+  serial_port [REJECTED: needs input_err or input_stall now, the counters show none; removed]
+note (model text, sentence by sentence):
+  "The board did not restart" [verified]
+COPILOT_VERIFY verified=4 corrected=1 rejected=1 unchecked=0
+--- question="What happened in the last window?" source=llm
+raw answer: {
+  "health": "critical",
+  "claims": [
+   {"name":"overruns","scope":"window","value":0},
+   {"name":"restarts_resumed","scope":"window","value":0}
+  ],
+  "checks": ["cable_noise","frame_loss","serial_port"],
+  "note": "No errors or alarms in the last   window. The board did not restart and did not lose frames."
+} [end of text]
+
+
+
+health: degraded [CORRECTED: the model said critical]
+counters:
+  overruns (window) = 0 [verified]
+  restarts_resumed (window) = 0 [verified]
+what to check:
+  Check the serial cable, connectors and electrical noise (cable_noise) [verified: a frame error (err_*) in the window]
+  frame_loss [REJECTED: needs seq_lost, seq_unexpected or overruns in the window, the counters show none; removed]
+  serial_port [REJECTED: needs input_err or input_stall now, the counters show none; removed]
+note (model text, sentence by sentence):
+  "No errors or alarms in the last   window" [REJECTED: says no 'errors' but the counters show a frame or input error; removed]
+  "The board did not restart and did not lose frames" [REJECTED: says no 'restart' but the counters show a sender restart; removed]
+COPILOT_VERIFY verified=3 corrected=1 rejected=4 unchecked=0
+--- question="Did the board restart?" source=llm
+raw answer: {
+  "health": "critical",
+  "claims": [
+   {"name":"seq_lost","scope":"window","value":0}
+  ],
+  "checks":["cable_noise","frame_loss","serial_port"],
+  "note":"The board did not restart."
+} [end of text]
+
+
+
+health: degraded [CORRECTED: the model said critical]
+counters:
+  seq_lost (window) = 0 [verified]
+what to check:
+  Check the serial cable, connectors and electrical noise (cable_noise) [verified: a frame error (err_*) in the window]
+  frame_loss [REJECTED: needs seq_lost, seq_unexpected or overruns in the window, the counters show none; removed]
+  serial_port [REJECTED: needs input_err or input_stall now, the counters show none; removed]
+note (model text, sentence by sentence):
+  "The board did not restart" [REJECTED: says no 'restart' but the counters show a sender restart; removed]
+COPILOT_VERIFY verified=2 corrected=1 rejected=3 unchecked=0
+--- question="Why did the board restart?" source=llm
+raw answer: {
+  "health": "critical",
+  "claims": [
+   {"name":"overruns","scope":"window","value":0},
+   {"name":"restarts_resumed","scope":"window","value":0}
+  ],
+  "checks":["cable_noise","frame_loss","serial_port"],
+  "note":"The board restarted due to overruns in the CRC errors."
+} [end of text]
+
+
+
+health: degraded [CORRECTED: the model said critical]
+counters:
+  overruns (window) = 0 [verified]
+  restarts_resumed (window) = 0 [verified]
+what to check:
+  Check the serial cable, connectors and electrical noise (cable_noise) [verified: a frame error (err_*) in the window]
+  frame_loss [REJECTED: needs seq_lost, seq_unexpected or overruns in the window, the counters show none; removed]
+  serial_port [REJECTED: needs input_err or input_stall now, the counters show none; removed]
+note (model text, sentence by sentence):
+  "The board restarted due to overruns in the CRC errors" [REJECTED: says 'overruns' but the counters show no ring overrun; removed]
+COPILOT_VERIFY verified=3 corrected=1 rejected=3 unchecked=0
+--- question="Were frames lost across the restart?" source=llm
+raw answer: {
+  "health": "critical",
+  "claims": [
+   {"name":"err_crc","scope":"window","value":0},
+   {"name":"seq_lost","scope":"window","value":0}
+  ],
+  "checks": ["cable_noise","frame_loss"],
+  "note": "Frames were lost after CRC errors. The board did not restart."
+} [end of text]
+
+
+
+health: degraded [CORRECTED: the model said critical]
+counters:
+  err_crc (window) = 0 [verified]
+  seq_lost (window) = 0 [verified]
+what to check:
+  Check the serial cable, connectors and electrical noise (cable_noise) [verified: a frame error (err_*) in the window]
+  frame_loss [REJECTED: needs seq_lost, seq_unexpected or overruns in the window, the counters show none; removed]
+note (model text, sentence by sentence):
+  "Frames were lost after CRC errors" [REJECTED: says 'lost' but the counters show no lost frames; removed]
+  "The board did not restart" [REJECTED: says no 'restart' but the counters show a sender restart; removed]
+COPILOT_VERIFY verified=3 corrected=1 rejected=3 unchecked=0
+--- question="Is the node healthy?" source=llm
+raw answer: {
+  "health": "critical",
+  "claims": [
+   {"name":"frames_ok","scope":"window","value":2358},
+   {"name":"seq_lost","scope":"window","value":0},
+   {"name":"overruns","scope":"window","value":0},
+   {"name":"restarts_resumed","scope":"window","value":0}
+  ],
+  "checks": ["cable_noise","frame_loss","serial_port"],
+  "note": "Frames were lost after the last   frames were lost after the last   frames were lost after the last   frames were lost after the last   frames were lost after the last   frames were lost after the    "
+} [end of text]
+
+
+
+health: degraded [CORRECTED: the model said critical]
+counters:
+  frames_ok (window) = 2358 [verified]
+  seq_lost (window) = 0 [verified]
+  overruns (window) = 0 [verified]
+  restarts_resumed (window) = 0 [verified]
+what to check:
+  Check the serial cable, connectors and electrical noise (cable_noise) [verified: a frame error (err_*) in the window]
+  frame_loss [REJECTED: needs seq_lost, seq_unexpected or overruns in the window, the counters show none; removed]
+  serial_port [REJECTED: needs input_err or input_stall now, the counters show none; removed]
+note (model text, sentence by sentence):
+  "Frames were lost after the last   frames were lost after the last   frames were lost after the last   frames were lost after the last   frames were lost after the last   frames were lost after the    " [REJECTED: says 'lost' but the counters show no lost frames; removed]
+COPILOT_VERIFY verified=5 corrected=1 rejected=3 unchecked=0
+--- question="What should I check?" source=llm
+raw answer: {
+  "health": "critical",
+  "claims": [
+   {"name":"overruns","scope":"window","value":0},
+   {"name":"restarts_resumed","scope":"window","value":0}
+  ],
+  "checks":["cable_noise","frame_loss","serial_port","serial_port"],
+  "note":"The node is experiencing overruns and restarts, which are critical issues."
+} [end of text]
+
+
+
+health: degraded [CORRECTED: the model said critical]
+counters:
+  overruns (window) = 0 [verified]
+  restarts_resumed (window) = 0 [verified]
+what to check:
+  Check the serial cable, connectors and electrical noise (cable_noise) [verified: a frame error (err_*) in the window]
+  frame_loss [REJECTED: needs seq_lost, seq_unexpected or overruns in the window, the counters show none; removed]
+  serial_port [REJECTED: needs input_err or input_stall now, the counters show none; removed]
+  serial_port [REJECTED: needs input_err or input_stall now, the counters show none; removed]
+note (model text, sentence by sentence):
+  "The node is experiencing overruns and restarts, which are critical issues" [REJECTED: says 'overruns' but the counters show no ring overrun; removed]
+COPILOT_VERIFY verified=3 corrected=1 rejected=4 unchecked=0
+--- question="How many alarms were raised?" source=llm
+raw answer: {
+  "health": "critical",
+  "claims": [
+   {"name":"overruns","scope":"window","value":0}
+  ],
+  "checks":["cable_noise","frame_loss","serial_port"],
+  "note":"Overruns detected, but the board did not restart."
+} [end of text]
+
+
+
+health: degraded [CORRECTED: the model said critical]
+counters:
+  overruns (window) = 0 [verified]
+what to check:
+  Check the serial cable, connectors and electrical noise (cable_noise) [verified: a frame error (err_*) in the window]
+  frame_loss [REJECTED: needs seq_lost, seq_unexpected or overruns in the window, the counters show none; removed]
+  serial_port [REJECTED: needs input_err or input_stall now, the counters show none; removed]
+note (model text, sentence by sentence):
+  "Overruns detected, but the board did not restart" [REJECTED: says 'Overruns' but the counters show no ring overrun; removed]
+COPILOT_VERIFY verified=2 corrected=1 rejected=3 unchecked=0
+--- question="Is the sequence still continuous?" source=llm
+raw answer: {
+  "health": "critical",
+  "claims": [
+   {"name":"seq_lost","scope":"window","value":0}
+  ],
+  "checks":["cable_noise","frame_loss","serial_port"],
+  "note":"The sequence lost one frame, which is a critical issue."
+} [end of text]
+
+
+
+health: degraded [CORRECTED: the model said critical]
+counters:
+  seq_lost (window) = 0 [verified]
+what to check:
+  Check the serial cable, connectors and electrical noise (cable_noise) [verified: a frame error (err_*) in the window]
+  frame_loss [REJECTED: needs seq_lost, seq_unexpected or overruns in the window, the counters show none; removed]
+  serial_port [REJECTED: needs input_err or input_stall now, the counters show none; removed]
+note (model text, sentence by sentence):
+  "The sequence lost one frame, which is a critical issue" [REJECTED: a number in free text is not tied to a counter; removed]
+COPILOT_VERIFY verified=2 corrected=1 rejected=3 unchecked=0
+--- question="What happened in the last window?" source=llm
+raw answer: {
+  "health": "critical",
+  "claims": [
+   {"name":"overruns","scope":"window","value":0},
+   {"name":"restarts_resumed","scope":"window","value":0}
+  ],
+  "checks": ["cable_noise","frame_loss","serial_port"],
+  "note": "No errors or alarms in the last   window. The board did not restart and the serial port was not overrun."
+} [end of text]
+
+
+
+health: critical [verified]
+counters:
+  overruns (window) = 0 [verified]
+  restarts_resumed (window) = 0 [verified]
+what to check:
+  cable_noise [REJECTED: needs a frame error (err_*) in the window, the counters show none; removed]
+  frame_loss [REJECTED: needs seq_lost, seq_unexpected or overruns in the window, the counters show none; removed]
+  Check that the serial port is present and the board is sending (serial_port) [verified: input_err or input_stall now]
+note (model text, sentence by sentence):
+  "No errors or alarms in the last   window" [REJECTED: says no 'alarms' but the counters show an alarm; removed]
+  "The board did not restart and the serial port was not overrun" [verified]
+COPILOT_VERIFY verified=5 corrected=0 rejected=3 unchecked=0
+--- question="Is data still arriving?" source=llm
+raw answer: {
+  "health": "critical",
+  "claims": [
+   {"name":"frames_ok","scope":"window","value":1766},
+   {"name":"seq_lost","scope":"window","value":0},
+   {"name":"overruns","scope":"window","value":0},
+   {"name":"restarts_resumed","scope":"window","value":0}
+  ],
+  "checks": ["cable_noise","frame_loss","serial_port"],
+  "note": "Frames are still arriving, but the data is not being sent."
+} [end of text]
+
+
+
+health: critical [verified]
+counters:
+  frames_ok (window) = 294 [CORRECTED: the model said 1766]
+  seq_lost (window) = 0 [verified]
+  overruns (window) = 0 [verified]
+  restarts_resumed (window) = 0 [verified]
+what to check:
+  cable_noise [REJECTED: needs a frame error (err_*) in the window, the counters show none; removed]
+  frame_loss [REJECTED: needs seq_lost, seq_unexpected or overruns in the window, the counters show none; removed]
+  Check that the serial port is present and the board is sending (serial_port) [verified: input_err or input_stall now]
+note (model text, sentence by sentence):
+  "Frames are still arriving, but the data is not being sent" (not checked: no counter keyword)
+COPILOT_VERIFY verified=5 corrected=1 rejected=2 unchecked=1
+--- question="Is the input stalled?" source=llm
+raw answer: {
+  "health": "critical",
+  "claims": [
+   {"name":"input_stall","scope":"window","value":1}
+  ],
+  "checks": ["cable_noise","frame_loss","serial_port"],
+  "note": "Input stalled, but the input error counter is still  ouch."
+} [end of text]
+
+
+
+health: critical [verified]
+counters:
+  input_stall (window) = 1 [verified]
+what to check:
+  cable_noise [REJECTED: needs a frame error (err_*) in the window, the counters show none; removed]
+  frame_loss [REJECTED: needs seq_lost, seq_unexpected or overruns in the window, the counters show none; removed]
+  Check that the serial port is present and the board is sending (serial_port) [verified: input_err or input_stall now]
+note (model text, sentence by sentence):
+  "Input stalled, but the input error counter is still  ouch" [REJECTED: says 'error' but the counters show no frame or input error; removed]
+COPILOT_VERIFY verified=3 corrected=0 rejected=3 unchecked=0
+--- question="Is the node healthy?" source=llm
+raw answer: {
+  "health": "critical",
+  "claims": [
+   {"name":"overruns","scope":"window","value":0},
+   {"name":"restarts_resumed","scope":"window","value":0}
+  ],
+  "checks": ["cable_noise","frame_loss","serial_port"],
+  "note": "Frames were lost after CRC errors. The board did not restart. Overruns and restarts were not handled."
+} [end of text]
+
+
+
+health: critical [verified]
+counters:
+  overruns (window) = 0 [verified]
+  restarts_resumed (window) = 0 [verified]
+what to check:
+  cable_noise [REJECTED: needs a frame error (err_*) in the window, the counters show none; removed]
+  frame_loss [REJECTED: needs seq_lost, seq_unexpected or overruns in the window, the counters show none; removed]
+  Check that the serial port is present and the board is sending (serial_port) [verified: input_err or input_stall now]
+note (model text, sentence by sentence):
+  "Frames were lost after CRC errors" [REJECTED: says 'lost' but the counters show no lost frames; removed]
+  "The board did not restart" [verified]
+  "Overruns and restarts were not handled" [REJECTED: says 'Overruns' but the counters show no ring overrun; removed]
+COPILOT_VERIFY verified=5 corrected=0 rejected=4 unchecked=0
+--- question="What should I check?" source=llm
+raw answer: {
+  "health": "critical",
+  "claims": [
+   {"name":"overruns","scope":"window","value":0},
+   {"name":"restarts_resumed","scope":"window","value":0}
+  ],
+  "checks":["cable_noise","frame_loss","serial_port","serial_port"],
+  "note":"The node is experiencing overruns and restarts, which are critical issues."
+} [end of text]
+
+
+
+health: critical [verified]
+counters:
+  overruns (window) = 0 [verified]
+  restarts_resumed (window) = 0 [verified]
+what to check:
+  cable_noise [REJECTED: needs a frame error (err_*) in the window, the counters show none; removed]
+  frame_loss [REJECTED: needs seq_lost, seq_unexpected or overruns in the window, the counters show none; removed]
+  Check that the serial port is present and the board is sending (serial_port) [verified: input_err or input_stall now]
+  Check that the serial port is present and the board is sending (serial_port) [verified: input_err or input_stall now]
+note (model text, sentence by sentence):
+  "The node is experiencing overruns and restarts, which are critical issues" [REJECTED: says 'overruns' but the counters show no ring overrun; removed]
+COPILOT_VERIFY verified=5 corrected=0 rejected=3 unchecked=0
+--- question="Did the board restart?" source=llm
+raw answer: {
+  "health": "critical",
+  "claims": [
+   {"name":"overruns","scope":"window","value":0}
+  ],
+  "checks":["cable_noise","frame_loss","serial_port"],
+  "note":"The board did not restart."
+} [end of text]
+
+
+
+health: critical [verified]
+counters:
+  overruns (window) = 0 [verified]
+what to check:
+  cable_noise [REJECTED: needs a frame error (err_*) in the window, the counters show none; removed]
+  frame_loss [REJECTED: needs seq_lost, seq_unexpected or overruns in the window, the counters show none; removed]
+  Check that the serial port is present and the board is sending (serial_port) [verified: input_err or input_stall now]
+note (model text, sentence by sentence):
+  "The board did not restart" [verified]
+COPILOT_VERIFY verified=4 corrected=0 rejected=2 unchecked=0
+--- question="Were frames lost?" source=llm
+raw answer: {
+  "health": "critical",
+  "claims": [
+   {"name":"err_crc","scope":"window","value":0},
+   {"name":"seq_lost","scope":"window","value":0}
+  ],
+  "checks": ["cable_noise","frame_loss"],
+  "note": "Frames were lost after CRC errors. The board did not restart."
+} [end of text]
+
+
+
+health: critical [verified]
+counters:
+  err_crc (window) = 0 [verified]
+  seq_lost (window) = 0 [verified]
+what to check:
+  cable_noise [REJECTED: needs a frame error (err_*) in the window, the counters show none; removed]
+  frame_loss [REJECTED: needs seq_lost, seq_unexpected or overruns in the window, the counters show none; removed]
+note (model text, sentence by sentence):
+  "Frames were lost after CRC errors" [REJECTED: says 'lost' but the counters show no lost frames; removed]
+  "The board did not restart" [verified]
+COPILOT_VERIFY verified=4 corrected=0 rejected=3 unchecked=0
+--- question="Is the serial port broken?" source=llm
+raw answer: {
+  "health": "critical",
+  "claims": [
+   {"name":"overruns","scope":"window","value":0},
+   {"name":"restarts_resumed","scope":"window","value":0}
+  ],
+  "checks": ["cable_noise","frame_loss","serial_port"],
+  "note": "Overruns and restarts were not detected. The serial port is likely broken."
+} [end of text]
+
+
+
+health: critical [verified]
+counters:
+  overruns (window) = 0 [verified]
+  restarts_resumed (window) = 0 [verified]
+what to check:
+  cable_noise [REJECTED: needs a frame error (err_*) in the window, the counters show none; removed]
+  frame_loss [REJECTED: needs seq_lost, seq_unexpected or overruns in the window, the counters show none; removed]
+  Check that the serial port is present and the board is sending (serial_port) [verified: input_err or input_stall now]
+note (model text, sentence by sentence):
+  "Overruns and restarts were not detected" [REJECTED: says 'Overruns' but the counters show no ring overrun; removed]
+  "The serial port is likely broken" (not checked: no counter keyword)
+COPILOT_VERIFY verified=4 corrected=0 rejected=3 unchecked=1
+EVAL_LOG_END
+EVAL_RC=0
+EVAL_END

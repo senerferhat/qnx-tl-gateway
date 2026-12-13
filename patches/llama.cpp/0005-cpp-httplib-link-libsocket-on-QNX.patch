@@ -1,0 +1,14 @@
+diff --git a/vendor/cpp-httplib/CMakeLists.txt b/vendor/cpp-httplib/CMakeLists.txt
+--- a/vendor/cpp-httplib/CMakeLists.txt
++++ b/vendor/cpp-httplib/CMakeLists.txt
+@@ -23,6 +23,10 @@
+ if (WIN32 AND NOT MSVC)
+     target_link_libraries(${TARGET} PUBLIC ws2_32)
+ endif()
++if (CMAKE_SYSTEM_NAME MATCHES "QNX")
++    # QNX keeps the socket API (socket, bind, inet_pton, getaddrinfo) in libsocket, not in libc.
++    target_link_libraries(${TARGET} PUBLIC socket)
++endif()
+
+ target_compile_features(${TARGET} PRIVATE cxx_std_17)
+

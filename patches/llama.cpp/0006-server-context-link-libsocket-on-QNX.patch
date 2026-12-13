@@ -1,0 +1,14 @@
+diff --git a/tools/server/CMakeLists.txt b/tools/server/CMakeLists.txt
+--- a/tools/server/CMakeLists.txt
++++ b/tools/server/CMakeLists.txt
+@@ -37,6 +37,10 @@
+ target_include_directories(${TARGET} PRIVATE ${PROJECT_SOURCE_DIR})
+ target_link_libraries(${TARGET} PUBLIC llama-common mtmd ${CMAKE_THREAD_LIBS_INIT})
+ target_link_libraries(${TARGET} PRIVATE vendor::hash)
++if (CMAKE_SYSTEM_NAME MATCHES "QNX")
++    # server-common.cpp calls inet_pton, which QNX keeps in libsocket.
++    target_link_libraries(${TARGET} PUBLIC socket)
++endif()
+
+ # llama-server-impl: server logic, reusable by app
+

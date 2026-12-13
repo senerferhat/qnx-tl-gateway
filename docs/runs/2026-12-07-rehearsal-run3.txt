@@ -1,0 +1,98 @@
+# Note, maintainer confirmed 2026-12-10: 3 presses. RESET (B2) was pressed 3 times in the monitor window of this run; 3 alarms, 3 sender restarts, 0 lost (one alarm per press). This note supersedes "to be confirmed" in the header line below.
+# Rehearsal run 3, 2026-12-07 19:11-19:15, HEAD c7f23b3, attended run, the maintainer at the board. Filtered console log. Three RESET alarms in the monitor window (number of presses to be confirmed by the maintainer).
+# Edited 2026-12-08: the per-kill restart time ('back in <= N s') was removed from every KILL line (counts only); nothing else changed.
+DEMO: tl_rx owns the serial port, tl_gw decodes from the ring (kill test)
+warm-up  t=1  frames 206  errors 0  lost 0
+warm-up  t=2  frames 313  errors 0  lost 0
+warm-up  t=3  frames 419  errors 0  lost 0
+warm-up  t=4  frames 525  errors 0  lost 0
+warm-up  t=5  frames 631  errors 0  lost 0
+warm-up  t=6  frames 737  errors 0  lost 0
+warm-up  t=7  frames 842  errors 0  lost 0
+warm-up  t=8  frames 948  errors 0  lost 0
+warm-up  t=9  frames 1053  errors 0  lost 0
+warm-up  t=10  frames 1160  errors 0  lost 0
+warm-up  t=11  frames 1266  errors 0  lost 0
+warm-up  t=12  frames 1372  errors 0  lost 0
+warm-up  t=13  frames 1478  errors 0  lost 0
+warm-up  t=14  frames 1584  errors 0  lost 0
+warm-up  t=15  frames 1690  errors 0  lost 0
+warm-up  t=16  frames 1796  errors 0  lost 0
+warm-up  t=17  frames 1902  errors 0  lost 0
+warm-up  t=18  frames 2008  errors 0  lost 0
+warm-up  t=19  frames 2114  errors 0  lost 0
+warm-up  t=20  frames 2220  errors 0  lost 0
+warm-up  t=21  frames 2325  errors 0  lost 0
+warm-up  t=22  frames 2432  errors 0  lost 0
+warm-up  t=23  frames 2537  errors 0  lost 0
+warm-up  t=24  frames 2643  errors 0  lost 0
+warm-up  t=25  frames 2749  errors 0  lost 0
+DEMO_WARMUP errors=0 seq_lost=0 seq_unexpected=0 sender_restarts=0
+DEMO: killing tl_gw 20 times, 7 s apart
+KILL 1: tl_gw pid 286742 -> 1105944, seq_lost 0
+KILL 2: tl_gw pid 1105944 -> 1191958, seq_lost 0
+KILL 3: tl_gw pid 1191958 -> 1277976, seq_lost 0
+KILL 4: tl_gw pid 1277976 -> 1363991, seq_lost 0
+KILL 5: tl_gw pid 1363991 -> 1450006, seq_lost 0
+KILL 6: tl_gw pid 1450006 -> 1536023, seq_lost 0
+KILL 7: tl_gw pid 1536023 -> 1622038, seq_lost 0
+KILL 8: tl_gw pid 1622038 -> 1712151, seq_lost 0
+KILL 9: tl_gw pid 1712151 -> 1794072, seq_lost 0
+KILL 10: tl_gw pid 1794072 -> 1880087, seq_lost 0
+KILL 11: tl_gw pid 1880087 -> 1966104, seq_lost 0
+KILL 12: tl_gw pid 1966104 -> 2052119, seq_lost 0
+KILL 13: tl_gw pid 2052119 -> 2138136, seq_lost 0
+KILL 14: tl_gw pid 2138136 -> 2224151, seq_lost 0
+KILL 15: tl_gw pid 2224151 -> 2314263, seq_lost 0
+KILL 16: tl_gw pid 2314263 -> 2396182, seq_lost 0
+KILL 17: tl_gw pid 2396182 -> 2482200, seq_lost 0
+KILL 18: tl_gw pid 2482200 -> 2568215, seq_lost 0
+KILL 19: tl_gw pid 2568215 -> 2654232, seq_lost 0
+KILL 20: tl_gw pid 2654232 -> 2740247, seq_lost 0
+20 of 20 kills - frames 19687 - lost 0
+DEMO: watching /dev/tl_live for alarms for 40 s (press RESET now)
+monitor  t=1  frames 19795  errors 0  lost 0
+monitor  t=2  frames 19901  errors 0  lost 0
+monitor  t=3  frames 20008  errors 0  lost 0
+monitor  t=4  frames 20113  errors 0  lost 0
+monitor  t=5  frames 20219  errors 0  lost 0
+monitor  t=6  frames 20324  errors 0  lost 0
+monitor  t=7  frames 20430  errors 0  lost 0
+monitor  t=8  frames 20536  errors 0  lost 0
+monitor  t=9  frames 20643  errors 0  lost 0
+monitor  t=10  frames 20749  errors 0  lost 0
+monitor  t=11  frames 20855  errors 0  lost 0
+monitor  t=12  frames 20960  errors 0  lost 0
+monitor  t=13  frames 21067  errors 0  lost 0
+monitor  t=14  frames 21172  errors 0  lost 0
+monitor  t=15  frames 21279  errors 0  lost 0
+monitor  t=16  frames 21385  errors 0  lost 0
+monitor  t=17  frames 21491  errors 0  lost 0
+monitor  t=18  frames 21597  errors 0  lost 0
+monitor  t=19  frames 21703  errors 0  lost 0
+monitor  t=20  frames 21801  errors 0  lost 0
+TL_ALARM 1: board restarted (cause: pin reset), lost 0
+monitor  t=21  frames 21896  errors 0  lost 0
+monitor  t=22  frames 22002  errors 0  lost 0
+monitor  t=23  frames 22108  errors 0  lost 0
+monitor  t=24  frames 22214  errors 0  lost 0
+TL_ALARM 2: board restarted (cause: pin reset), lost 0
+monitor  t=25  frames 22303  errors 0  lost 0
+monitor  t=26  frames 22409  errors 0  lost 0
+monitor  t=27  frames 22516  errors 0  lost 0
+monitor  t=28  frames 22622  errors 0  lost 0
+monitor  t=29  frames 22729  errors 0  lost 0
+monitor  t=30  frames 22835  errors 0  lost 0
+monitor  t=31  frames 22942  errors 0  lost 0
+monitor  t=32  frames 23047  errors 0  lost 0
+monitor  t=33  frames 23153  errors 0  lost 0
+monitor  t=34  frames 23260  errors 0  lost 0
+monitor  t=35  frames 23366  errors 0  lost 0
+TL_ALARM 3: board restarted (cause: pin reset), lost 0
+monitor  t=36  frames 23457  errors 0  lost 0
+monitor  t=37  frames 23563  errors 0  lost 0
+monitor  t=38  frames 23670  errors 0  lost 0
+monitor  t=39  frames 23776  errors 0  lost 0
+monitor  t=40  frames 23881  errors 0  lost 0
+DEMO_MONITOR alarms=3 seq_lost_delta=0 seq_unexpected_delta=0 sender_restarts=3
+DEMO_RC=0

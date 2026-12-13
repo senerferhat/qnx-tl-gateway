@@ -1,0 +1,255 @@
+# Gate run 7: ./gate.ps1 -Copilot on 519592c (an earlier development branch), 2026-12-09. Raw output, NUL bytes stripped.
+== settings: QNX_SDP=<SDP> TL_VM_DIR=<VM_DIR> TL_WSL_DISTRO=(wsl default) TL_QEMU_DIR=~/qemu-x86 TL_GIT_BASH=<git-bash> TL_SECRET_SCAN=<secret_scan.py> TL_PYTHON=<python>
+== required files
+== qcc cross build
+built x86_64/smoke
+built x86_64/tl_copilot
+built x86_64/tl_dash
+built x86_64/tl_fakenode
+built x86_64/tl_gw
+built x86_64/tl_policy
+built x86_64/tl_propose
+built x86_64/tl_rx
+built x86_64/tl_watch
+built aarch64le/smoke
+built aarch64le/tl_copilot
+built aarch64le/tl_dash
+built aarch64le/tl_fakenode
+built aarch64le/tl_gw
+built aarch64le/tl_policy
+built aarch64le/tl_propose
+built aarch64le/tl_rx
+built aarch64le/tl_watch
+== host test test_tl_cmd.c
+guard restore: cooldowns kept across a restart (safe_mode rejected, fresh guard accepts), cmd_seq continues, in-flight dropped=1, future time clamped
+guard ckpt: all fields round-trip; lost or older state starts with every cooldown active, cmd_seq skips ahead
+guard golden sequence: D0..D4 written, each after a lone 0x00
+ack by cmd_seq: matched 1 of 4 acks among 5 sensor frames and line damage
+reboot retry: resent cmd_seq 5, duplicate counted as done once; boot-first completes it; pin-only does not
+duplicate rule: duplicate only when cmd_seq, opcode and arg match; another command under a reused cmd_seq is judged on its own; guard after a restart: reused cmd_seq applied, same command not
+reboot rule rechecked: blind refused, 3 resends cancelled (talking, blind, path alarm latched), encode failure frees the guard
+test_tl_cmd: all passed
+== host test test_tl_copilot.c
+fuzz: 20000 answers, rejected whole 17346, judged item by item 2654
+test_tl_copilot: ok
+== host test test_tl_health.c
+test_tl_health: ok
+== host test test_tl_model.c
+test_tl_model: all passed
+== host test test_tl_monitor.c
+battery parse: example 51200 mV -12500 mA 32 % 2150 cdeg bits 0x0005; extremes; lengths 12 and 14 refused
+other alarm latched: only active path faults (input outage, ring overrun still draining); a silent node after a broken last frame or a drained overrun is rebooted (accept); battery bits never latch, stale only while silent
+battery monitor: example frame -> 2 alarms, same bits -> 0, bad length counted, checkpoint keeps the bits (no edge after restore), over-temperature -> 1, node restart keeps the state
+stall due: deadline = last byte + threshold + 1, START exactly there, none while stalled or off
+test_tl_monitor: ok
+== host test test_tl_proto.c
+test_tl_proto: ok
+== host test test_tl_ring.c
+side slot: save/load, torn save keeps the current slot, corrupt slot falls back to the previous one, wrap, format clears it
+kill/resume: kills=4662 resumes=4661 frames_ok=11429 seq_lost=0
+restart: frames_ok=5001 errs=1 seq_lost=0 seq_unexpected=0 sender_restarts=1 alarms=1
+restart kill/resume: kills=1997 resumes=1997 frames_ok=5001 seq_lost=0 sender_restarts=1
+restart, hello lost: frames_ok=5000 errs=2 err_crc=1 seq_lost=0 seq_unexpected=0 sender_restarts=1 alarms=1
+restart, hello lost, kill/resume: kills=2045 resumes=2044 frames_ok=5000 seq_lost=0 sender_restarts=1 alarms=1
+noise kill/resume: kills=8320 frames_ok=11429 err_oversize=1
+producer restart: ring=4096 restarts=19 stored=60000 dropped=0
+producer restart: ring=256 restarts=21 stored=12166 dropped=47834
+producer exclusive: race winner=11 loser told 11, eof refused
+test_tl_ring: all passed
+== host test test_tl_view.c
+qnx-tl-gateway dashboard (counts only)
+LINK    frames=11429 lost=3 unexpected=0 errors=3 alarms=4
+        input_err=0 input_stall=0 eof=1 sender_restarts=2 reset_cause=software
+        gw_pid=4100 gw_restarts_resumed=1 rx_restarts=1 ring_overruns=0
+BATTERY synthetic replay from node: frames=4 bad=1
+        pack_mv=51200 current_ma=-12500 soc_pct=32 temp_cdeg=2150
+        alarm_bits=0x0005 (silent,under_v) alarm_edges=2
+HEALTH  level=DEGRADED score=61 level_changes=3 samples=130
+MODEL   p_permille=912 warnings=4 onsets=1 onsets_warned=1 false_warnings=2
+        policy proposals_sent=9 queue_full=0
+GUARD   on proposals=10050 accepted=13 rejected=10037 written=13 frames=15 write_err=0
+        acked=13 not_applied=0 retries=2 node_unresponsive=0 reboots_seen=0
+        last_verdict=ping:accept node_mode=0 node_period_ms=10
+        rejected: rej_opcode=7 rej_arg=5 rej_rate=900 rej_reboot_talking=11 rej_busy=67 rej_queue_full=9047
+test_tl_view: all passed
+== host test test_version.c
+test_version: ok
+== vm scripts syntax (bash -n)
+vm scripts parse
+== gcc -fanalyzer (lib)
+== QNX VM smoke
+== mkqnximage (<VM_DIR>)
+image built
+accel: --enable-kvm --cpu host -smp 2
+--- console (last 15 lines)
+tl_gw: tl_rx input /tl_ring_bad: No such file or directory
+RING_BAD_INPUT_STATS frames_ok=0 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=-1 last_seq=-1 sync_discarded=0 alarms=1 sender_restarts=0 reset_cause=- prev_fault=- overruns=0 restarts_resumed=0 pid=2756628 input_err=2 eof=0 input_stall=0 guard=off proposals=0 accepted=0 cmd_written=0 frames_written=0 write_err=0 acked=0 ack_not_applied=0 acks_stale=0 retries=0 node_unresponsive=0 reboots_seen=0 reboots_cancelled=0 acks_dropped=0 input_alive=1 rej_opcode=0 rej_arg=0 rej_rate=0 rej_safe_rate=0 rej_reboot_talking=0 rej_reboot_alarm=0 rej_reboot_rate=0 rej_busy=0 rej_queue_full=0 rej_no_downlink=0 rej_reboot_blind=0 devctl_bad=0 node_mode=-1 node_period_ms=-1 node_rx_bad=-1 last_verdict=- rx_restarts=0 bat_frames=0 bat_mv=0 bat_ma=0 bat_soc=0 bat_temp_cdeg=0 bat_alarm_bits=0x0000 bat_alarm_edges=0 bat_bad=0 ring_wakes_bell=4 ring_wakes_deadline=1 guard_resumes=0 inflight_dropped=0 guard_restore=none guard_save_err=0 last_cmd_seq=-1 last_ack_seq=-1 last_ack_status=-1 alarm_latched=1 bat_stale=0
+RING_BAD_RC=0
+COM2_STTY Name: /dev/ser2 Type: serial Opens: 1 +hupcl +cread -clocal -isig -icanon -iexten -echo -echoe -echok -echoke -echonl -echoctl -noflsh -flusho -ignbrk -brkint -ignpar -parmrk -istrip -inlcr -igncr -icrnl +imaxbel -opost +onlcr -isflow -osflow -ihflow -ohflow intr=^C quit=^\ erase=^? kill=^U eof=^D eol=^- eol2=^- swtch=^- start=^Q stop=^S susp=^Z dsusp=^- reprint=^- discard=^- werase=^- lnext=^V min=01 time=00 fwd=^- login=^- pr1=^[ pr2=5B pr3=^- pr4=^- sf1=^- sf2=^- sf3=^- sf4=^- left=44 right=43 up=41 down=42 ins=40 del=50 rub=^- can=^- home=48 end=59 par=none +inpck bits=8 stopb=1 baud=115200 rows=0,0
+COM1_STTY Name: /dev/ser1 Type: serial Opens: 4 +hupcl +cread -clocal -isig -icanon +iexten -echo +echoe -echok +echoke -echonl +echoctl -noflsh -flusho -ignbrk +brkint -ignpar -parmrk -istrip -inlcr -igncr -icrnl +imaxbel +opost +onlcr +isflow +osflow -ihflow -ohflow intr=^C quit=^\ erase=^? kill=^U eof=^D eol=^- eol2=^- swtch=^- start=^Q stop=^S susp=^Z dsusp=^- reprint=^- discard=^- werase=^- lnext=^- min=01 time=00 fwd=^- login=^- pr1=^[ pr2=5B pr3=^- pr4=^- sf1=^- sf2=^- sf3=^- sf4=^- left=44 right=43 up=41 down=42 ins=40 del=50 rub=^- can=^- home=48 end=59 par=none +inpck bits=8 stopb=1 baud=57600 rows=0,0
+COM2_RAW_RC=0
+tl_rx: start pid=2813971 ring=/tl_ring_ovr taken=0 producer_restarts=0 consumed=0 heartbeat=0
+tl_rx: eof write_pos=136988 overruns=755 overrun_bytes=57322
+OVERRUN_STATS frames_ok=7524 err_crc=44 err_cobs=482 err_short=13 err_oversize=0 err_version=0 err_length=0 seq_lost=3905 seq_unexpected=0 first_seq=52152 last_seq=63580 sync_discarded=17 alarms=1098 sender_restarts=0 reset_cause=- prev_fault=- overruns=755 restarts_resumed=0 pid=2826260 input_err=0 eof=1 input_stall=0 guard=off proposals=0 accepted=0 cmd_written=0 frames_written=0 write_err=0 acked=0 ack_not_applied=0 acks_stale=0 retries=0 node_unresponsive=0 reboots_seen=0 reboots_cancelled=0 acks_dropped=0 input_alive=1 rej_opcode=0 rej_arg=0 rej_rate=0 rej_safe_rate=0 rej_reboot_talking=0 rej_reboot_alarm=0 rej_reboot_rate=0 rej_busy=0 rej_queue_full=0 rej_no_downlink=0 rej_reboot_blind=0 devctl_bad=0 node_mode=-1 node_period_ms=-1 node_rx_bad=-1 last_verdict=- rx_restarts=0 bat_frames=0 bat_mv=0 bat_ma=0 bat_soc=0 bat_temp_cdeg=0 bat_alarm_bits=0x0000 bat_alarm_edges=0 bat_bad=0 ring_wakes_bell=1080 ring_wakes_deadline=0 guard_resumes=0 inflight_dropped=0 guard_restore=none guard_save_err=0 last_cmd_seq=-1 last_ack_seq=-1 last_ack_status=-1 alarm_latched=0 bat_stale=0
+OVERRUN_RC=0
+SMOKE_RC=0
+To exit QEMU, type <ctrl>a x
+[?7hProcess count:23
+Startup complete
+QNX qnx-tl-gateway 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+VM SMOKE PASSED (marker 'SMOKE_RC=0')
+   console: SOAK_RESTARTS ok=10 of=10
+   console: RING_SOAK kills=20 frames=11429 expected=11429 lost=0 wakes_bell=3933 wakes_deadline=0
+== QNX VM COM2 pipe (synthetic board on /dev/ser2)
+COM2 pipe: /tmp/tlgw-c2-18951
+== mkqnximage (<VM_DIR>)
+image built
+accel: --enable-kvm --cpu host -smp 2
+--- console (last 15 lines)
+---> Mounting file systems
+/proc/boot/mount_fs.sh[54]: /system/bin/cleanup_tmp: cannot execute - No such file or directory
+---> Starting Networking
+if_up: tries exhausted
+ifconfig: interface vtnet0 does not exist
+no valid interfaces found
+---> Starting sshd
+---> Starting misc
+PIPE_BEGIN
+PIPE_STATS frames_ok=6144 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=2444 last_seq=8587 sync_discarded=14 alarms=0 sender_restarts=0 reset_cause=- prev_fault=- overruns=0 restarts_resumed=0 pid=282643 input_err=0 eof=0 input_stall=0 guard=off proposals=0 accepted=0 cmd_written=0 frames_written=0 write_err=0 acked=0 ack_not_applied=0 acks_stale=0 retries=0 node_unresponsive=0 reboots_seen=0 reboots_cancelled=0 acks_dropped=0 input_alive=1 rej_opcode=0 rej_arg=0 rej_rate=0 rej_safe_rate=0 rej_reboot_talking=0 rej_reboot_alarm=0 rej_reboot_rate=0 rej_busy=0 rej_queue_full=0 rej_no_downlink=0 rej_reboot_blind=0 devctl_bad=0 node_mode=-1 node_period_ms=-1 node_rx_bad=-1 last_verdict=- rx_restarts=0 bat_frames=0 bat_mv=0 bat_ma=0 bat_soc=0 bat_temp_cdeg=0 bat_alarm_bits=0x0000 bat_alarm_edges=0 bat_bad=0 ring_wakes_bell=0 ring_wakes_deadline=0 guard_resumes=0 inflight_dropped=0 guard_restore=none guard_save_err=0 last_cmd_seq=-1 last_ack_seq=-1 last_ack_status=-1 alarm_latched=0 bat_stale=0
+PIPE_RC=0
+To exit QEMU, type <ctrl>a x
+[?7hProcess count:23
+Startup complete
+QNX qnx-tl-gateway 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+VM SMOKE PASSED (marker 'PIPE_RC=0')
+   console: PIPE_STATS frames_ok=6144 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=2444 last_seq=8587 sync_discarded=14 alarms=0 sender_restarts=0 reset_cause=- prev_fault=- overruns=0 restarts_resumed=0 pid=282643 input_err=0 eof=0 input_stall=0 guard=off proposals=0 accepted=0 cmd_written=0 frames_written=0 write_err=0 acked=0 ack_not_applied=0 acks_stale=0 retries=0 node_unresponsive=0 reboots_seen=0 reboots_cancelled=0 acks_dropped=0 input_alive=1 rej_opcode=0 rej_arg=0 rej_rate=0 rej_safe_rate=0 rej_reboot_talking=0 rej_reboot_alarm=0 rej_reboot_rate=0 rej_busy=0 rej_queue_full=0 rej_no_downlink=0 rej_reboot_blind=0 devctl_bad=0 node_mode=-1 node_period_ms=-1 node_rx_bad=-1 last_verdict=- rx_restarts=0 bat_frames=0 bat_mv=0 bat_ma=0 bat_soc=0 bat_temp_cdeg=0 bat_alarm_bits=0x0000 bat_alarm_edges=0 bat_bad=0 ring_wakes_bell=0 ring_wakes_deadline=0 guard_resumes=0 inflight_dropped=0 guard_restore=none guard_save_err=0 last_cmd_seq=-1 last_ack_seq=-1 last_ack_status=-1 alarm_latched=0 bat_stale=0
+   console: PIPE_RC=0
+bash: line 1: /proc/18951/cmdline: No such file or directory
+   helper: PIPE_FEED_RC=0
+   helper: PIPE_ECHO bytes=0
+== QNX VM input stall (COM2 feed paused on request)
+COM2 pipe: /tmp/tlgw-c2-19105
+== mkqnximage (<VM_DIR>)
+image built
+accel: --enable-kvm --cpu host -smp 2
+--- console (last 15 lines)
+---> Starting sshd
+---> Starting misc
+STALL_BEGIN
+STALL_BEFORE frames_ok=1083 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=2480 last_seq=3562 sync_discarded=9 alarms=0 sender_restarts=0 reset_cause=- prev_fault=- overruns=0 restarts_resumed=0 pid=282643 input_err=0 eof=0 input_stall=0 guard=off proposals=0 accepted=0 cmd_written=0 frames_written=0 write_err=0 acked=0 ack_not_applied=0 acks_stale=0 retries=0 node_unresponsive=0 reboots_seen=0 reboots_cancelled=0 acks_dropped=0 input_alive=1 rej_opcode=0 rej_arg=0 rej_rate=0 rej_safe_rate=0 rej_reboot_talking=0 rej_reboot_alarm=0 rej_reboot_rate=0 rej_busy=0 rej_queue_full=0 rej_no_downlink=0 rej_reboot_blind=0 devctl_bad=0 node_mode=-1 node_period_ms=-1 node_rx_bad=-1 last_verdict=- rx_restarts=0 bat_frames=0 bat_mv=0 bat_ma=0 bat_soc=0 bat_temp_cdeg=0 bat_alarm_bits=0x0000 bat_alarm_edges=0 bat_bad=0 ring_wakes_bell=0 ring_wakes_deadline=0 guard_resumes=0 inflight_dropped=0 guard_restore=none guard_save_err=0 last_cmd_seq=-1 last_ack_seq=-1 last_ack_status=-1 alarm_latched=0 bat_stale=0
+tl_gw: input stall on /dev/ser2 (no byte for more than 2000 ms)
+STALL_DURING seen=1 frames_ok=1200 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=2480 last_seq=3679 sync_discarded=9 alarms=1 sender_restarts=0 reset_cause=- prev_fault=- overruns=0 restarts_resumed=0 pid=282643 input_err=0 eof=0 input_stall=1 guard=off proposals=0 accepted=0 cmd_written=0 frames_written=0 write_err=0 acked=0 ack_not_applied=0 acks_stale=0 retries=0 node_unresponsive=0 reboots_seen=0 reboots_cancelled=0 acks_dropped=0 input_alive=1 rej_opcode=0 rej_arg=0 rej_rate=0 rej_safe_rate=0 rej_reboot_talking=0 rej_reboot_alarm=0 rej_reboot_rate=0 rej_busy=0 rej_queue_full=0 rej_no_downlink=0 rej_reboot_blind=0 devctl_bad=0 node_mode=-1 node_period_ms=-1 node_rx_bad=-1 last_verdict=- rx_restarts=0 bat_frames=0 bat_mv=0 bat_ma=0 bat_soc=0 bat_temp_cdeg=0 bat_alarm_bits=0x0000 bat_alarm_edges=0 bat_bad=0 ring_wakes_bell=0 ring_wakes_deadline=0 guard_resumes=0 inflight_dropped=0 guard_restore=none guard_save_err=0 last_cmd_seq=-1 last_ack_seq=-1 last_ack_status=-1 alarm_latched=0 bat_stale=0
+STALL_AFTER seen=1
+STALL_WATCH seen=1
+STALL_STATS frames_ok=1730 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=2480 last_seq=4209 sync_discarded=9 alarms=1 sender_restarts=0 reset_cause=- prev_fault=- overruns=0 restarts_resumed=0 pid=282643 input_err=0 eof=0 input_stall=0 guard=off proposals=0 accepted=0 cmd_written=0 frames_written=0 write_err=0 acked=0 ack_not_applied=0 acks_stale=0 retries=0 node_unresponsive=0 reboots_seen=0 reboots_cancelled=0 acks_dropped=0 input_alive=1 rej_opcode=0 rej_arg=0 rej_rate=0 rej_safe_rate=0 rej_reboot_talking=0 rej_reboot_alarm=0 rej_reboot_rate=0 rej_busy=0 rej_queue_full=0 rej_no_downlink=0 rej_reboot_blind=0 devctl_bad=0 node_mode=-1 node_period_ms=-1 node_rx_bad=-1 last_verdict=- rx_restarts=0 bat_frames=0 bat_mv=0 bat_ma=0 bat_soc=0 bat_temp_cdeg=0 bat_alarm_bits=0x0000 bat_alarm_edges=0 bat_bad=0 ring_wakes_bell=0 ring_wakes_deadline=0 guard_resumes=0 inflight_dropped=0 guard_restore=none guard_save_err=0 last_cmd_seq=-1 last_ack_seq=-1 last_ack_status=-1 alarm_latched=0 bat_stale=0
+STALL_ALARMS before=0 after=1
+STALL_RC=0
+To exit QEMU, type <ctrl>a x
+[?7hProcess count:23
+Startup complete
+QNX qnx-tl-gateway 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+VM SMOKE PASSED (marker 'STALL_RC=0')
+   console: STALL_DURING seen=1 frames_ok=1200 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=2480 last_seq=3679 sync_discarded=9 alarms=1 sender_restarts=0 reset_cause=- prev_fault=- overruns=0 restarts_resumed=0 pid=282643 input_err=0 eof=0 input_stall=1 guard=off proposals=0 accepted=0 cmd_written=0 frames_written=0 write_err=0 acked=0 ack_not_applied=0 acks_stale=0 retries=0 node_unresponsive=0 reboots_seen=0 reboots_cancelled=0 acks_dropped=0 input_alive=1 rej_opcode=0 rej_arg=0 rej_rate=0 rej_safe_rate=0 rej_reboot_talking=0 rej_reboot_alarm=0 rej_reboot_rate=0 rej_busy=0 rej_queue_full=0 rej_no_downlink=0 rej_reboot_blind=0 devctl_bad=0 node_mode=-1 node_period_ms=-1 node_rx_bad=-1 last_verdict=- rx_restarts=0 bat_frames=0 bat_mv=0 bat_ma=0 bat_soc=0 bat_temp_cdeg=0 bat_alarm_bits=0x0000 bat_alarm_edges=0 bat_bad=0 ring_wakes_bell=0 ring_wakes_deadline=0 guard_resumes=0 inflight_dropped=0 guard_restore=none guard_save_err=0 last_cmd_seq=-1 last_ack_seq=-1 last_ack_status=-1 alarm_latched=0 bat_stale=0
+   console: STALL_AFTER seen=1
+   console: STALL_WATCH seen=1
+   console: STALL_ALARMS before=0 after=1
+   console: STALL_RC=0
+bash: line 1: /proc/19105/cmdline: No such file or directory
+   helper: PIPE_FEED_RC=0
+   helper: PIPE_ECHO bytes=2
+== QNX VM supervisor (1 vCPU)
+== mkqnximage (<VM_DIR>)
+image built
+accel: --enable-kvm --cpu host (smp from extra args)
+--- console (last 15 lines)
+MODEL_EVENT TL_MODEL warn p_permille=1000 sample=114 frames_ok=5235 err_total=10 seq_lost=12 alarms=13 input_stall=0 health=OK score=100
+MODEL_HEALTH TL_POLICY health=OK score=100 sample=1 frames=107
+MODEL_HEALTH TL_POLICY health=DEGRADED score=76 sample=60 frames=3126
+MODEL_HEALTH TL_POLICY health=CRITICAL score=42 sample=64 frames=3300
+MODEL_HEALTH TL_POLICY health=DEGRADED score=60 sample=79 frames=3453
+MODEL_HEALTH TL_POLICY health=OK score=90 sample=82 frames=3612
+MODEL_STATUS policy_pid=3198998 samples=119 health=OK score=100 level_changes=5 read_errors=0 burn=0 model_p=1000 model_warnings=2 model_onsets=1 model_onsets_warned=1 model_false=0 prop_sent=0 prop_queued=0 prop_eagain=0 prop_err=0 prop_reopens=0
+MODEL_STATS frames_ok=5235 err_crc=10 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=12 seq_unexpected=0 first_seq=1 last_seq=5247 sync_discarded=1 alarms=13 sender_restarts=0 reset_cause=- prev_fault=- overruns=0 restarts_resumed=0 pid=3174421 input_err=0 eof=1 input_stall=0 guard=off proposals=0 accepted=0 cmd_written=0 frames_written=0 write_err=0 acked=0 ack_not_applied=0 acks_stale=0 retries=0 node_unresponsive=0 reboots_seen=0 reboots_cancelled=0 acks_dropped=0 input_alive=1 rej_opcode=0 rej_arg=0 rej_rate=0 rej_safe_rate=0 rej_reboot_talking=0 rej_reboot_alarm=0 rej_reboot_rate=0 rej_busy=0 rej_queue_full=0 rej_no_downlink=0 rej_reboot_blind=0 devctl_bad=0 node_mode=-1 node_period_ms=-1 node_rx_bad=-1 last_verdict=- rx_restarts=0 bat_frames=0 bat_mv=0 bat_ma=0 bat_soc=0 bat_temp_cdeg=0 bat_alarm_bits=0x0000 bat_alarm_edges=0 bat_bad=0 ring_wakes_bell=5141 ring_wakes_deadline=5 guard_resumes=0 inflight_dropped=0 guard_restore=none guard_save_err=0 last_cmd_seq=-1 last_ack_seq=-1 last_ack_status=-1 alarm_latched=0 bat_stale=0
+MODEL_FIRST_OUTCOME TL_MODEL onset warned=1 lead_frames=132 sample=65 frames_ok=3300 err_total=10 seq_lost=12 alarms=12 input_stall=0 health=CRITICAL
+MODEL_RC=0
+SUPERVISOR_RC=0
+To exit QEMU, type <ctrl>a x
+[?7hProcess count:22
+Startup complete
+QNX qnx-tl-gateway 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+VM SMOKE PASSED (marker 'SUPERVISOR_RC=0')
+== QNX VM guard
+== mkqnximage (<VM_DIR>)
+image built
+accel: --enable-kvm --cpu host (smp from extra args)
+--- console (last 15 lines)
+tl_gw: input stall on ring /tl_ring_hb (no byte for more than 1000 ms)
+tl_gw: ring /tl_ring_hb: producer not beating
+tl_gw: ring /tl_ring_hb: producer beating again
+HANG_RESTART old=5742615 new=5963799 stall_seen=1 blind_seen=1
+HANG_RX tl_rx: start pid=5742615 ring=/tl_ring_hb taken=0 producer_restarts=0 consumed=0 heartbeat=1
+HANG_RX tl_rx: start pid=5963799 ring=/tl_ring_hb taken=1 producer_restarts=1 consumed=41309 heartbeat=1
+HANG_RX tl_rx: eof write_pos=194310 overruns=0 overrun_bytes=0
+HANG_PLMS_HEARTBEAT_LOG_LINES 0
+HANG_STATS starts=2 rx_pid=5963799 gw_pid_before=5742613 frames_ok=11429 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=52152 last_seq=63580 sync_discarded=17 alarms=2 sender_restarts=0 reset_cause=- prev_fault=- overruns=0 restarts_resumed=0 pid=5742613 input_err=0 eof=1 input_stall=0 guard=off proposals=0 accepted=0 cmd_written=0 frames_written=0 write_err=0 acked=0 ack_not_applied=0 acks_stale=0 retries=0 node_unresponsive=0 reboots_seen=0 reboots_cancelled=0 acks_dropped=0 input_alive=1 rej_opcode=0 rej_arg=0 rej_rate=0 rej_safe_rate=0 rej_reboot_talking=0 rej_reboot_alarm=0 rej_reboot_rate=0 rej_busy=0 rej_queue_full=0 rej_no_downlink=0 rej_reboot_blind=0 devctl_bad=0 node_mode=-1 node_period_ms=-1 node_rx_bad=-1 last_verdict=- rx_restarts=1 bat_frames=0 bat_mv=0 bat_ma=0 bat_soc=0 bat_temp_cdeg=0 bat_alarm_bits=0x0000 bat_alarm_edges=0 bat_bad=0 ring_wakes_bell=2316 ring_wakes_deadline=3 guard_resumes=0 inflight_dropped=0 guard_restore=none guard_save_err=0 last_cmd_seq=-1 last_ack_seq=-1 last_ack_status=-1 alarm_latched=0 bat_stale=0
+HANG_RC=0
+GUARD_ALL_RC=0
+To exit QEMU, type <ctrl>a x
+[?7hProcess count:22
+Startup complete
+QNX qnx-tl-gateway 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+VM SMOKE PASSED (marker 'GUARD_ALL_RC=0')
+   console: GUARD_SER2_AFTER crw-------
+   console: GUARD_NAMES cr--r--r-- c-w--w----
+   console: GUARDKILL_BEFORE pid=3399701 proposals=1 accepted=1 acked=1 rej_safe_rate=0 guard_resumes=0
+   console: GUARDKILL_AFTER pid=3514389 proposals=2 accepted=1 acked=1 rej_safe_rate=1 guard_resumes=1 guard_restore=ok inflight_dropped=0 last_verdict=safe_mode:rej_safe_rate
+   console: GUARDKILL_RC=0
+   console: BATTERY_DECODED bat_frames=54 bat_mv=51200 bat_ma=-12500 bat_soc=32 bat_temp_cdeg=2150 bat_alarm_bits=0x0005 bat_alarm_edges=28 bat_bad=0 alarms=29
+   console: BATTERY_DEVCTL TL_DASH_BATTERY have=1 frames=54 pack_mv=51200 current_ma=-12500 soc_pct=32 temp_cdeg=2150 alarm_bits=0x0005 alarm_edges=28 bad=0 stale=0
+   console: BATTERY_RC=0
+   console: LATCH_L1_BEFORE input_stall=1 input_alive=1 alarm_latched=0 err_crc=1 err_cobs=0 rej_reboot_alarm=0 accepted=0
+   console: LATCH_L1_FAKENODE TL_FAKENODE hung after_sensors=512 bad_frame=1 last_bat_bits=0x0000
+   console: LATCH_L1_FAKENODE TL_FAKENODE cmd cmd_seq=8022 op=reboot arg=45063 status=0 mode=0 period_ms=10
+   console: LATCH_L1_FAKENODE TL_FAKENODE live done sensors=1711 acks=1 cmds=1 reboots=1 rx_bad=0 mode=0 period_ms=10 interleaved=0 idle_zeros=1 ack_lost=0 batteries=0 battery_edges=0
+   console: LATCH_L1_AFTER last_verdict=reboot:accept rej_reboot_alarm=0 accepted=1 cmd_written=1 frames_written=1 sender_restarts=2 input_stall=0 bat_stale=0 alarm_latched=0
+   console: LATCH_L2_BEFORE input_stall=1 input_alive=1 alarm_latched=0 bat_stale=1 bat_alarm_bits=0x0005 rej_reboot_alarm=0 accepted=0
+   console: LATCH_L2_FAKENODE TL_FAKENODE hung after_sensors=546 bad_frame=0 last_bat_bits=0x0005
+   console: LATCH_L2_FAKENODE TL_FAKENODE cmd cmd_seq=40497 op=reboot arg=45063 status=0 mode=0 period_ms=10
+   console: LATCH_L2_FAKENODE TL_FAKENODE live done sensors=1593 acks=1 cmds=1 reboots=1 rx_bad=0 mode=0 period_ms=10 interleaved=0 idle_zeros=1 ack_lost=0 batteries=318 battery_edges=160
+   console: LATCH_L2_AFTER last_verdict=reboot:accept rej_reboot_alarm=0 accepted=1 cmd_written=1 frames_written=1 sender_restarts=2 input_stall=0 bat_stale=0 alarm_latched=0
+   console: LATCH_RC=0
+   console: tl_policy open_tl_wr=EACCES open_serial=EACCES
+== QNX VM secpol (tl_policy_t restricted)
+== mkqnximage (<VM_DIR>)
+image built
+accel: --enable-kvm --cpu host -smp 2
+--- console (last 15 lines)
+SECPOL_GEN     priority:0
+SECPOL_GEN };
+SECPOL_GEN allow tl_policy_t self:ability {
+SECPOL_GEN     setuid:1000
+SECPOL_GEN     setgid:1000
+SECPOL_GEN     priority:0-12
+SECPOL_GEN };
+SECPOL_GEN 
+SECPOL_DENY_LINES 12
+SECPOL_POLICY_DENY tl_policy (pid:569365 type:tl_policy_t) failed to use ability channel_connect:devc_t as non-root
+SECPOL_RC=0
+To exit QEMU, type <ctrl>a x
+[?7hProcess count:23
+Startup complete
+QNX qnx-tl-gateway 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+VM SMOKE PASSED (marker 'SECPOL_RC=0')
+   console: SECPOL_SER2 crw-rw-rw-
+   console: SECPOL_POLICY_DENY tl_policy (pid:569365 type:tl_policy_t) failed to use ability channel_connect:devc_t as non-root
+   console: SECPOL_RC=0
+   console: tl_policy (type tl_policy_t) open_tl_wr=EACCES open_serial=EPERM
+== QNX VM copilot (opt-in)
+== mkqnximage (<VM_DIR_COPILOT>)
+image built
+accel: --enable-kvm --cpu host
+COPILOT VM PASSED (marker 'COPILOT_RC=0')
+== secrets + employer-separation scan
+python: <python>
+scan clean
+GATE PASSED

@@ -1,0 +1,184 @@
+# Opt-in board kill test in ring mode (scripts/board-killtest.ps1 -Ring), NOT part of the default gate. Replaces
+# vm/post_start.custom for that run. Needs QEMU started with '-serial /dev/ttyACM0' so the NUCLEO stream is /dev/ser2.
+# ksh syntax (QNX /bin/sh is ksh). board-killtest.ps1 rewrites the KILLS= and INTERVAL= lines below from -Kills/-IntervalSec.
+# slm runs /data/var/app/slm-ring-board.xml: tl_rx owns /dev/ser2 and fills the ring /tl_ring, tl_gw -r decodes it on
+# /dev/tl_live. After a 10 s warm-up, the decoder is killed KILLS times, INTERVAL seconds apart, by exact pid (kill -9 on its
+# own pid= field); slm restarts it and it resumes from its last checkpoint. The counters on /dev/tl_live are the totals of all
+# instances (carried in the checkpoint) and the decoder's sequence reference survives each restart, so a frame lost across a
+# kill shows up as seq_lost. Per kill: RING_KILL n= old= new= polls= (1 s polls until the new pid answered: an upper bound of
+# the time /dev/tl_live was unavailable) seq_lost_before= seq_lost_after= frames_before= frames_after=.
+# Warm-up (the 10 s before the first kill) is reported on its own, not folded into KILL_START: COM2_STTY (the port's settings
+# at boot, before tl_rx opened it; must be raw without flow control), one KILL_WARMUP_T line per second (t= frames_ok= errs=
+# seq_lost= sync_discarded=, errs = sum of the err_* counters, to tell an error burst at the first read from errors spread
+# over the warm-up), then KILL_WARMUP <full stats line> and KILL_WARMUP_ERRS=<errs> seq_lost=<n> seq_unexpected=<n>.
+# KILL_LOST=<seq_lost at the end - seq_lost after the warm-up>. KILL_RC=0 if the warm-up was clean (KILL_WARMUP_ERRS=0,
+# seq_lost=0, seq_unexpected=0), every kill restarted, KILL_LOST=0, no err_* counter grew after KILL_START, no
+# seq_unexpected growth (a frame counted twice), frames_ok growth equal to last_seq growth (mod 2^16), the overruns= field
+# present and 0 and restarts_resumed=KILLS; and the stream was alive: frames_ok had grown before every kill (else
+# "KILL_BAD stream silent kill=<k>") and input_stall=0 at the end. A kill of a decoder whose input is silent proves nothing
+# about frames, so a run in which the line to the board dropped fails (KILL_SILENT=<kills with no new frame>).
+#   slm     com.qnx.doc.neutrino.utilities/topic/s/slm.md (-R frequency: default 2/min, raised here)
+#   slay    com.qnx.doc.neutrino.utilities/topic/s/slay.md
+#   stty    com.qnx.doc.neutrino.utilities/topic/s/stty.md (-a: all settings of the device on stdin)
+KILLS=20
+INTERVAL=14
+echo KILL_BEGIN mode=ring kills=$KILLS interval=$INTERVAL
+
+kv_get() {
+    _v=""
+    for kv in $1; do
+        case "$kv" in
+        "$2"=*) _v=${kv#*=} ;;
+        esac
+    done
+    echo "$_v"
+}
+
+echo COM2_STTY $(stty -a </dev/ser2 2>&1)
+slm -R 30/min /data/var/app/slm-ring-board.xml &
+L0=""
+PID=""
+i=0
+while [ $i -lt 20 ]; do
+    L0=$(cat /dev/tl_live 2>/dev/null)
+    PID=$(kv_get "$L0" pid)
+    [ -n "$PID" ] && break
+    i=$((i + 1))
+    sleep 1
+done
+OK=1
+[ -n "$PID" ] || OK=0
+# Sum of the err_* counters of a stats line.
+errs_of() {
+    _e=0
+    for kv in $1; do
+        case "$kv" in
+        err_*=*) _e=$((_e + ${kv#*=})) ;;
+        esac
+    done
+    echo "$_e"
+}
+t=1
+while [ $t -le 10 ]; do
+    sleep 1
+    LW=$(cat /dev/tl_live 2>/dev/null)
+    echo "KILL_WARMUP_T t=$t frames_ok=$(kv_get "$LW" frames_ok) errs=$(errs_of "$LW") seq_lost=$(kv_get "$LW" seq_lost) sync_discarded=$(kv_get "$LW" sync_discarded)"
+    t=$((t + 1))
+done
+L0=$(cat /dev/tl_live 2>/dev/null)
+echo "KILL_WARMUP $L0"
+WE=$(errs_of "$L0")
+WS=$(kv_get "$L0" seq_lost)
+WU=$(kv_get "$L0" seq_unexpected)
+echo "KILL_WARMUP_ERRS=$WE seq_lost=$WS seq_unexpected=$WU"
+# A start-up error fails the run (WOK) but does not stop the kills: they are still measured from KILL_START.
+WOK=1
+[ "$WE" = 0 ] && [ "$WS" = 0 ] && [ "$WU" = 0 ] || WOK=0
+echo "KILL_START $L0"
+DONE=0
+SILENT=0
+FPREV=$(kv_get "$L0" frames_ok)
+k=1
+while [ $OK = 1 ] && [ $k -le $KILLS ]; do
+    sleep $INTERVAL
+    LB=$(cat /dev/tl_live 2>/dev/null)
+    FB=$(kv_get "$LB" frames_ok)
+    case "$FB$FPREV" in
+    *[!0-9]* | "") SILENT=$((SILENT + 1)); echo "KILL_BAD stream unreadable kill=$k" ;;
+    *) [ "$FB" -gt "$FPREV" ] || { SILENT=$((SILENT + 1)); echo "KILL_BAD stream silent kill=$k frames_ok=$FB (no new frame since the kill before)"; } ;;
+    esac
+    FPREV=$FB
+    kill -9 "$PID" 2>/dev/null
+    NEW=""
+    GOT=0
+    i=1
+    while [ $i -le 20 ]; do
+        sleep 1
+        LA=$(cat /dev/tl_live 2>/dev/null)
+        NEW=$(kv_get "$LA" pid)
+        if [ -n "$NEW" ] && [ "$NEW" != "$PID" ]; then
+            GOT=1
+            break
+        fi
+        i=$((i + 1))
+    done
+    echo "RING_KILL n=$k old=$PID new=$NEW polls=$i seq_lost_before=$(kv_get "$LB" seq_lost) seq_lost_after=$(kv_get "$LA" seq_lost) frames_before=$(kv_get "$LB" frames_ok) frames_after=$(kv_get "$LA" frames_ok)"
+    [ $GOT = 1 ] || OK=0
+    [ $GOT = 1 ] && DONE=$k
+    PID=$NEW
+    k=$((k + 1))
+done
+sleep 5
+LE=$(cat /dev/tl_live 2>/dev/null)
+echo "KILL_END $LE"
+
+S0=$(kv_get "$L0" seq_lost)
+SE=$(kv_get "$LE" seq_lost)
+case "$S0$SE" in
+*[!0-9]* | "") OK=0 ;;
+esac
+if [ $OK = 1 ]; then
+    echo "KILL_LOST=$((SE - S0))"
+    [ $((SE - S0)) = 0 ] || OK=0
+fi
+for kv in $LE; do
+    key=${kv%%=*}
+    v=${kv#*=}
+    case "$key" in
+    err_* | seq_unexpected)
+        # no new decode error during the kills (errors in the warm-up are checked above, KILL_WARMUP_ERRS)
+        [ "$v" = "$(kv_get "$L0" "$key")" ] || OK=0
+        ;;
+    overruns)
+        [ "$v" = 0 ] || OK=0
+        ;;
+    esac
+done
+case " $LE " in
+*" restarts_resumed=$KILLS "*) ;;
+*) OK=0 ;;
+esac
+case " $LE " in
+*" overruns="*) ;;
+*) OK=0 ;;
+esac
+# Every frame counted exactly once: frames_ok grew by as many as the sequence number advanced (mod 2^16).
+F0=$(kv_get "$L0" frames_ok)
+FE=$(kv_get "$LE" frames_ok)
+Q0=$(kv_get "$L0" last_seq)
+QE=$(kv_get "$LE" last_seq)
+case "$F0$FE$Q0$QE" in
+*[!0-9]* | "") OK=0 ;;
+*)
+    echo "KILL_COUNT_CHECK frames_growth=$((FE - F0)) seq_growth_mod=$(( (QE - Q0) & 65535 ))"
+    [ $(( (FE - F0 - (QE - Q0)) & 65535 )) = 0 ] || OK=0
+    ;;
+esac
+# The same count over the WHOLE run, from the line alone (information; the gate's -Soak stage requires match=1): the first
+# frame ever decoded to the latest one is last_seq - first_seq + 1 frames (mod 2^16), and frames_ok must equal it (mod
+# 2^16 as well: the sequence number is 16 bits and may wrap in a long run) when nothing was lost, counted twice or
+# refused. It holds only for a clean start, so it is printed, not folded into KILL_RC. Limit of any mod 2^16 comparison:
+# a loss of an exact multiple of 65536 frames is invisible to it; seq_lost (KILL_LOST) counts those.
+Q1=$(kv_get "$LE" first_seq)
+case "$Q1$QE$FE" in
+*[!0-9]* | "") echo "KILL_SEQ_CHECK first_seq=$Q1 last_seq=$QE frames_ok=$FE match=0" ;;
+*)
+    SPAN=$(( (QE - Q1 + 1) & 65535 ))
+    FMOD=$(( FE & 65535 ))
+    echo "KILL_SEQ_CHECK first_seq=$Q1 last_seq=$QE span_mod=$SPAN frames_ok=$FE frames_ok_mod=$FMOD match=$([ "$SPAN" = "$FMOD" ] && echo 1 || echo 0)"
+    ;;
+esac
+echo "KILL_SILENT=$SILENT input_stall_end=$(kv_get "$LE" input_stall)"
+[ $SILENT = 0 ] || OK=0
+[ "$(kv_get "$LE" input_stall)" = 0 ] || { OK=0; echo "KILL_BAD input stall at the end"; }
+echo "KILL_RING kills=$DONE of=$KILLS frames_ok=$(kv_get "$LE" frames_ok) seq_lost=$SE overruns=$(kv_get "$LE" overruns) restarts_resumed=$(kv_get "$LE" restarts_resumed)"
+
+slay slm </dev/null >/dev/null 2>&1
+sleep 1
+slay -s KILL tl_gw </dev/null >/dev/null 2>&1
+slay -s KILL tl_rx </dev/null >/dev/null 2>&1
+if [ $OK = 1 ] && [ $WOK = 1 ]; then
+    echo KILL_RC=0
+else
+    echo KILL_RC=1
+fi

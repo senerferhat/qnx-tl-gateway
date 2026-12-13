@@ -1,0 +1,15 @@
+diff --git a/tools/quantize/quantize.cpp b/tools/quantize/quantize.cpp
+--- a/tools/quantize/quantize.cpp
++++ b/tools/quantize/quantize.cpp
+@@ -928,7 +928,11 @@
+         struct sigaction sigint_action;
+         sigint_action.sa_handler = signal_handler;
+         sigemptyset(&sigint_action.sa_mask);
++#ifdef SA_RESTART
+         sigint_action.sa_flags = SA_RESTART;
++#else
++        sigint_action.sa_flags = 0; // QNX: SA_RESTART is not supported
++#endif
+         sigaction(SIGINT, &sigint_action, nullptr);
+         sigaction(SIGTERM, &sigint_action, nullptr);
+ #elif defined (_WIN32)

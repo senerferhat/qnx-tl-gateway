@@ -1,0 +1,90 @@
+# Opt-in board kill test (scripts/board-killtest.ps1), NOT part of the default gate. Replaces vm/post_start.custom for that run.
+# Needs QEMU started with '-serial /dev/ttyACM0' so the NUCLEO stream shows up as /dev/ser2. ksh syntax (QNX /bin/sh is ksh).
+# slm runs /data/var/app/slm-tl-board.xml (vm/slm-tl-board.xml: component tl_gw, '-n /dev/tl_live -i /dev/ser2', repair restart).
+# After 30 s: KILL_BEFORE <line>, 'slay -s KILL tl_gw', wait for the restarted instance (different pid=), 30 s more,
+# KILL_AFTER <line>. Each line has first_seq= and last_seq= of the instance that printed it, so the frames lost across the
+# restart are KILL_LOST = (first_seq after - last_seq before - 1) mod 2^16. KILL_RC=0 if the restart happened (new pid) and
+# both instances decoded frames, else KILL_RC=1. KILL_SYNC_DISCARDED=<n> is the restarted instance's sync_discarded= (bytes it
+# dropped up to its first 0x00; tl_gw no longer flushes on open and SLM restarts with backoff 0).
+#   slm     com.qnx.doc.neutrino.utilities/topic/s/slm.md
+#   slmctl  com.qnx.doc.neutrino.utilities/topic/s/slmctl.md
+#   slay    com.qnx.doc.neutrino.utilities/topic/s/slay.md
+echo KILL_BEGIN
+
+# Value of key $2 in the line $1 (empty if absent).
+kv_get() {
+    _v=""
+    for kv in $1; do
+        case "$kv" in
+        "$2"=*) _v=${kv#*=} ;;
+        esac
+    done
+    echo "$_v"
+}
+
+slm /data/var/app/slm-tl-board.xml &
+L1=""
+OLDPID=""
+i=0
+while [ $i -lt 20 ]; do
+    L1=$(cat /dev/tl_live 2>/dev/null)
+    OLDPID=$(kv_get "$L1" pid)
+    [ -n "$OLDPID" ] && break
+    i=$((i + 1))
+    sleep 1
+done
+
+OK=1
+[ -n "$OLDPID" ] || OK=0
+sleep 30
+L1=$(cat /dev/tl_live 2>/dev/null)
+echo "KILL_BEFORE $L1"
+# Only one tl_gw runs here (slay would prompt per process on several matches); stdin from /dev/null so it can never block.
+slay -s KILL tl_gw </dev/null
+
+L2=""
+NEWPID=""
+RESTARTED=0
+i=0
+while [ $i -lt 20 ]; do
+    sleep 1
+    L2=$(cat /dev/tl_live 2>/dev/null)
+    NEWPID=$(kv_get "$L2" pid)
+    if [ -n "$NEWPID" ] && [ "$NEWPID" != "$OLDPID" ]; then
+        RESTARTED=1
+        break
+    fi
+    i=$((i + 1))
+done
+[ $RESTARTED = 1 ] || OK=0
+echo "KILL_RESTART old=$OLDPID new=$NEWPID"
+
+sleep 30
+L2=$(cat /dev/tl_live 2>/dev/null)
+echo "KILL_AFTER $L2"
+
+LAST1=$(kv_get "$L1" last_seq)
+FIRST2=$(kv_get "$L2" first_seq)
+case "$LAST1" in
+"" | -*) OK=0 ;;
+esac
+case "$FIRST2" in
+"" | -*) OK=0 ;;
+esac
+if [ $OK = 1 ]; then
+    LOST=$(( (FIRST2 - LAST1 - 1) & 65535 ))
+    echo "KILL_LOST=$LOST"
+fi
+# Bytes the restarted instance dropped before its first 0x00 (tl_gw start-up sync, M4 part 3). Informational only.
+echo "KILL_SYNC_DISCARDED=$(kv_get "$L2" sync_discarded)"
+
+# Stop slm first (so it does not restart tl_gw again), then tl_gw, so the boot ends cleanly.
+slay slm </dev/null >/dev/null 2>&1
+sleep 1
+slay -s KILL tl_gw </dev/null >/dev/null 2>&1
+
+if [ $OK = 1 ]; then
+    echo KILL_RC=0
+else
+    echo KILL_RC=1
+fi

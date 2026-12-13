@@ -1,0 +1,439 @@
+# Unattended soak in QEMU, 2026-12-11: the opt-in stage of ./gate.ps1 -Soak, in gate run 15 on main 0f4a58c
+# (docs/runs/2026-12-11-run15-gate.txt). QNX 8.0 in QEMU x86_64 (WSL2, KVM), two vCPUs.
+# Set-up: a SYNTHETIC board, not the real one. scripts/gate-com2-pipe.sh (WSL) feeds tl-proto v1 sensor frames with a
+# continuous sequence into a FIFO pair that QEMU presents as the guest's second serial port (/dev/ser2, 115200 raw), for
+# the whole run. In the guest slm runs vm/slm-ring-board.xml: tl_rx owns /dev/ser2 and fills the ring, tl_gw -r decodes
+# it on /dev/tl_live. vm/post_start.killring with KILLS=200 INTERVAL=2: after the warm-up the decoder is killed 200 times
+# by pid mid-stream; slm restarts it and it resumes from its checkpoint.
+# Result: KILL_RING kills=200 of=200 frames_ok=41588 seq_lost=0 overruns=0 restarts_resumed=200, KILL_LOST=0, KILL_RC=0.
+# Stream alive at every kill: KILL_SILENT=0 input_stall_end=0.
+# Every frame counted exactly once, two checks: the kill phase (KILL_COUNT_CHECK frames_growth=40842 seq_growth_mod=40842) and the
+# whole run from the line alone (last_seq - first_seq + 1 = 43051 - 1464 + 1 = 41588 (mod 65536) = frames_ok mod 65536
+# = 41588): KILL_SEQ_CHECK first_seq=1464 last_seq=43051 span_mod=41588 frames_ok=41588 frames_ok_mod=41588 match=1.
+# What it is not: a run against the real board (no USB/IP link, no real UART, the feeder's own pace), a long-term
+# measurement (one run of one boot), or a timing result. polls= in a RING_KILL line counts the status polls until the new
+# decoder answered; it is a count, not a restart time (docs/limits.md).
+# Console of the run from KILL_BEGIN to KILL_RC, unfiltered.
+KILL_BEGIN mode=ring kills=200 interval=2
+COM2_STTY Name: /dev/ser2 Type: serial Opens: 1 +hupcl +cread -clocal -isig -icanon -iexten -echo -echoe -echok -echoke -echonl -echoctl -noflsh -flusho -ignbrk -brkint -ignpar -parmrk -istrip -inlcr -igncr -icrnl +imaxbel -opost +onlcr -isflow -osflow -ihflow -ohflow intr=^C quit=^\ erase=^? kill=^U eof=^D eol=^- eol2=^- swtch=^- start=^Q stop=^S susp=^Z dsusp=^- reprint=^- discard=^- werase=^- lnext=^V min=01 time=00 fwd=^- login=^- pr1=^[ pr2=5B pr3=^- pr4=^- sf1=^- sf2=^- sf3=^- sf4=^- left=44 right=43 up=41 down=42 ins=40 del=50 rub=^- can=^- home=48 end=59 par=none +inpck bits=8 stopb=1 baud=115200 rows=0,0
+tl_rx: start pid=294933 ring=/tl_ring taken=0 producer_restarts=0 consumed=0 heartbeat=0
+KILL_WARMUP_T t=1 frames_ok=127 errs=0 seq_lost=0 sync_discarded=14
+KILL_WARMUP_T t=2 frames_ok=192 errs=0 seq_lost=0 sync_discarded=14
+KILL_WARMUP_T t=3 frames_ok=261 errs=0 seq_lost=0 sync_discarded=14
+KILL_WARMUP_T t=4 frames_ok=329 errs=0 seq_lost=0 sync_discarded=14
+KILL_WARMUP_T t=5 frames_ok=398 errs=0 seq_lost=0 sync_discarded=14
+KILL_WARMUP_T t=6 frames_ok=467 errs=0 seq_lost=0 sync_discarded=14
+KILL_WARMUP_T t=7 frames_ok=535 errs=0 seq_lost=0 sync_discarded=14
+KILL_WARMUP_T t=8 frames_ok=604 errs=0 seq_lost=0 sync_discarded=14
+KILL_WARMUP_T t=9 frames_ok=673 errs=0 seq_lost=0 sync_discarded=14
+KILL_WARMUP_T t=10 frames_ok=744 errs=0 seq_lost=0 sync_discarded=14
+KILL_WARMUP frames_ok=746 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=1464 last_seq=2209 sync_discarded=14 alarms=0 sender_restarts=0 reset_cause=- prev_fault=- overruns=0 restarts_resumed=0 pid=294934 input_err=0 eof=0 input_stall=0 guard=off proposals=0 accepted=0 cmd_written=0 frames_written=0 write_err=0 acked=0 ack_not_applied=0 acks_stale=0 retries=0 node_unresponsive=0 reboots_seen=0 reboots_cancelled=0 acks_dropped=0 input_alive=1 rej_opcode=0 rej_arg=0 rej_rate=0 rej_safe_rate=0 rej_reboot_talking=0 rej_reboot_alarm=0 rej_reboot_rate=0 rej_busy=0 rej_queue_full=0 rej_no_downlink=0 rej_reboot_blind=0 devctl_bad=0 node_mode=-1 node_period_ms=-1 node_rx_bad=-1 last_verdict=- rx_restarts=0 bat_frames=0 bat_mv=0 bat_ma=0 bat_soc=0 bat_temp_cdeg=0 bat_alarm_bits=0x0000 bat_alarm_edges=0 bat_bad=0 ring_wakes_bell=2054 ring_wakes_deadline=0 guard_resumes=0 inflight_dropped=0 guard_restore=none guard_save_err=0 last_cmd_seq=-1 last_ack_seq=-1 last_ack_status=-1 alarm_latched=0 bat_stale=0 cmd_inflight=none
+KILL_WARMUP_ERRS=0 seq_lost=0 seq_unexpected=0
+KILL_START frames_ok=746 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=1464 last_seq=2209 sync_discarded=14 alarms=0 sender_restarts=0 reset_cause=- prev_fault=- overruns=0 restarts_resumed=0 pid=294934 input_err=0 eof=0 input_stall=0 guard=off proposals=0 accepted=0 cmd_written=0 frames_written=0 write_err=0 acked=0 ack_not_applied=0 acks_stale=0 retries=0 node_unresponsive=0 reboots_seen=0 reboots_cancelled=0 acks_dropped=0 input_alive=1 rej_opcode=0 rej_arg=0 rej_rate=0 rej_safe_rate=0 rej_reboot_talking=0 rej_reboot_alarm=0 rej_reboot_rate=0 rej_busy=0 rej_queue_full=0 rej_no_downlink=0 rej_reboot_blind=0 devctl_bad=0 node_mode=-1 node_period_ms=-1 node_rx_bad=-1 last_verdict=- rx_restarts=0 bat_frames=0 bat_mv=0 bat_ma=0 bat_soc=0 bat_temp_cdeg=0 bat_alarm_bits=0x0000 bat_alarm_edges=0 bat_bad=0 ring_wakes_bell=2054 ring_wakes_deadline=0 guard_resumes=0 inflight_dropped=0 guard_restore=none guard_save_err=0 last_cmd_seq=-1 last_ack_seq=-1 last_ack_status=-1 alarm_latched=0 bat_stale=0 cmd_inflight=none
+slm: Component 'tl_gw' (pid 294934) terminated by uncaught signal 9
+RING_KILL n=1 old=294934 new=692246 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=907 frames_after=978
+slm: Component 'tl_gw' (pid 692246) terminated by uncaught signal 9
+RING_KILL n=2 old=692246 new=753686 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=1122 frames_after=1193
+slm: Component 'tl_gw' (pid 753686) terminated by uncaught signal 9
+RING_KILL n=3 old=753686 new=815126 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=1337 frames_after=1401
+slm: Component 'tl_gw' (pid 815126) terminated by uncaught signal 9
+RING_KILL n=4 old=815126 new=876566 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=1531 frames_after=1595
+slm: Component 'tl_gw' (pid 876566) terminated by uncaught signal 9
+RING_KILL n=5 old=876566 new=938006 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=1725 frames_after=1790
+slm: Component 'tl_gw' (pid 938006) terminated by uncaught signal 9
+RING_KILL n=6 old=938006 new=999446 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=1920 frames_after=1985
+slm: Component 'tl_gw' (pid 999446) terminated by uncaught signal 9
+RING_KILL n=7 old=999446 new=1060886 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=2115 frames_after=2180
+slm: Component 'tl_gw' (pid 1060886) terminated by uncaught signal 9
+RING_KILL n=8 old=1060886 new=1122326 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=2310 frames_after=2375
+slm: Component 'tl_gw' (pid 1122326) terminated by uncaught signal 9
+RING_KILL n=9 old=1122326 new=1183766 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=2508 frames_after=2577
+slm: Component 'tl_gw' (pid 1183766) terminated by uncaught signal 9
+RING_KILL n=10 old=1183766 new=1245206 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=2716 frames_after=2785
+slm: Component 'tl_gw' (pid 1245206) terminated by uncaught signal 9
+RING_KILL n=11 old=1245206 new=1306646 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=2923 frames_after=2992
+slm: Component 'tl_gw' (pid 1306646) terminated by uncaught signal 9
+RING_KILL n=12 old=1306646 new=1368086 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=3134 frames_after=3205
+slm: Component 'tl_gw' (pid 1368086) terminated by uncaught signal 9
+RING_KILL n=13 old=1368086 new=1429526 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=3347 frames_after=3418
+slm: Component 'tl_gw' (pid 1429526) terminated by uncaught signal 9
+RING_KILL n=14 old=1429526 new=1490966 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=3559 frames_after=3629
+slm: Component 'tl_gw' (pid 1490966) terminated by uncaught signal 9
+RING_KILL n=15 old=1490966 new=1552406 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=3770 frames_after=3840
+slm: Component 'tl_gw' (pid 1552406) terminated by uncaught signal 9
+RING_KILL n=16 old=1552406 new=1613846 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=3983 frames_after=4053
+slm: Component 'tl_gw' (pid 1613846) terminated by uncaught signal 9
+RING_KILL n=17 old=1613846 new=1675286 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=4199 frames_after=4275
+slm: Component 'tl_gw' (pid 1675286) terminated by uncaught signal 9
+RING_KILL n=18 old=1675286 new=1736726 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=4418 frames_after=4489
+slm: Component 'tl_gw' (pid 1736726) terminated by uncaught signal 9
+RING_KILL n=19 old=1736726 new=1798166 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=4630 frames_after=4701
+slm: Component 'tl_gw' (pid 1798166) terminated by uncaught signal 9
+RING_KILL n=20 old=1798166 new=1859606 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=4843 frames_after=4913
+slm: Component 'tl_gw' (pid 1859606) terminated by uncaught signal 9
+RING_KILL n=21 old=1859606 new=1921046 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=5054 frames_after=5125
+slm: Component 'tl_gw' (pid 1921046) terminated by uncaught signal 9
+RING_KILL n=22 old=1921046 new=1982486 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=5266 frames_after=5336
+slm: Component 'tl_gw' (pid 1982486) terminated by uncaught signal 9
+RING_KILL n=23 old=1982486 new=2043926 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=5479 frames_after=5550
+slm: Component 'tl_gw' (pid 2043926) terminated by uncaught signal 9
+RING_KILL n=24 old=2043926 new=2105366 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=5692 frames_after=5762
+slm: Component 'tl_gw' (pid 2105366) terminated by uncaught signal 9
+RING_KILL n=25 old=2105366 new=2166806 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=5897 frames_after=5962
+slm: Component 'tl_gw' (pid 2166806) terminated by uncaught signal 9
+RING_KILL n=26 old=2166806 new=2228246 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=6092 frames_after=6157
+slm: Component 'tl_gw' (pid 2228246) terminated by uncaught signal 9
+RING_KILL n=27 old=2228246 new=2289686 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=6286 frames_after=6352
+slm: Component 'tl_gw' (pid 2289686) terminated by uncaught signal 9
+RING_KILL n=28 old=2289686 new=2351126 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=6483 frames_after=6548
+slm: Component 'tl_gw' (pid 2351126) terminated by uncaught signal 9
+RING_KILL n=29 old=2351126 new=2412566 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=6678 frames_after=6742
+slm: Component 'tl_gw' (pid 2412566) terminated by uncaught signal 9
+RING_KILL n=30 old=2412566 new=2474006 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=6872 frames_after=6937
+slm: Component 'tl_gw' (pid 2474006) terminated by uncaught signal 9
+RING_KILL n=31 old=2474006 new=2535446 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=7067 frames_after=7131
+slm: Component 'tl_gw' (pid 2535446) terminated by uncaught signal 9
+RING_KILL n=32 old=2535446 new=2596886 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=7261 frames_after=7326
+slm: Component 'tl_gw' (pid 2596886) terminated by uncaught signal 9
+RING_KILL n=33 old=2596886 new=2658326 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=7464 frames_after=7538
+slm: Component 'tl_gw' (pid 2658326) terminated by uncaught signal 9
+RING_KILL n=34 old=2658326 new=2719766 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=7692 frames_after=7768
+slm: Component 'tl_gw' (pid 2719766) terminated by uncaught signal 9
+RING_KILL n=35 old=2719766 new=2781206 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=7913 frames_after=7983
+slm: Component 'tl_gw' (pid 2781206) terminated by uncaught signal 9
+RING_KILL n=36 old=2781206 new=2842646 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=8121 frames_after=8186
+slm: Component 'tl_gw' (pid 2842646) terminated by uncaught signal 9
+RING_KILL n=37 old=2842646 new=2904086 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=8315 frames_after=8380
+slm: Component 'tl_gw' (pid 2904086) terminated by uncaught signal 9
+RING_KILL n=38 old=2904086 new=2965526 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=8512 frames_after=8577
+slm: Component 'tl_gw' (pid 2965526) terminated by uncaught signal 9
+RING_KILL n=39 old=2965526 new=3026966 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=8706 frames_after=8771
+slm: Component 'tl_gw' (pid 3026966) terminated by uncaught signal 9
+RING_KILL n=40 old=3026966 new=3088406 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=8900 frames_after=8965
+slm: Component 'tl_gw' (pid 3088406) terminated by uncaught signal 9
+RING_KILL n=41 old=3088406 new=3149846 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=9096 frames_after=9160
+slm: Component 'tl_gw' (pid 3149846) terminated by uncaught signal 9
+RING_KILL n=42 old=3149846 new=3211286 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=9290 frames_after=9354
+slm: Component 'tl_gw' (pid 3211286) terminated by uncaught signal 9
+RING_KILL n=43 old=3211286 new=3272726 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=9484 frames_after=9549
+slm: Component 'tl_gw' (pid 3272726) terminated by uncaught signal 9
+RING_KILL n=44 old=3272726 new=3334166 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=9690 frames_after=9760
+slm: Component 'tl_gw' (pid 3334166) terminated by uncaught signal 9
+RING_KILL n=45 old=3334166 new=3395606 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=9901 frames_after=9971
+slm: Component 'tl_gw' (pid 3395606) terminated by uncaught signal 9
+RING_KILL n=46 old=3395606 new=3457046 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=10112 frames_after=10182
+slm: Component 'tl_gw' (pid 3457046) terminated by uncaught signal 9
+RING_KILL n=47 old=3457046 new=3518486 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=10323 frames_after=10390
+slm: Component 'tl_gw' (pid 3518486) terminated by uncaught signal 9
+RING_KILL n=48 old=3518486 new=3579926 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=10525 frames_after=10592
+slm: Component 'tl_gw' (pid 3579926) terminated by uncaught signal 9
+RING_KILL n=49 old=3579926 new=3641366 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=10727 frames_after=10794
+slm: Component 'tl_gw' (pid 3641366) terminated by uncaught signal 9
+RING_KILL n=50 old=3641366 new=3702806 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=10932 frames_after=11003
+slm: Component 'tl_gw' (pid 3702806) terminated by uncaught signal 9
+RING_KILL n=51 old=3702806 new=3764246 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=11144 frames_after=11215
+slm: Component 'tl_gw' (pid 3764246) terminated by uncaught signal 9
+RING_KILL n=52 old=3764246 new=3825686 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=11357 frames_after=11428
+slm: Component 'tl_gw' (pid 3825686) terminated by uncaught signal 9
+RING_KILL n=53 old=3825686 new=3887126 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=11561 frames_after=11625
+slm: Component 'tl_gw' (pid 3887126) terminated by uncaught signal 9
+RING_KILL n=54 old=3887126 new=3948566 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=11755 frames_after=11820
+slm: Component 'tl_gw' (pid 3948566) terminated by uncaught signal 9
+RING_KILL n=55 old=3948566 new=4010006 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=11949 frames_after=12018
+slm: Component 'tl_gw' (pid 4010006) terminated by uncaught signal 9
+RING_KILL n=56 old=4010006 new=4071446 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=12148 frames_after=12213
+slm: Component 'tl_gw' (pid 4071446) terminated by uncaught signal 9
+RING_KILL n=57 old=4071446 new=4132886 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=12343 frames_after=12408
+slm: Component 'tl_gw' (pid 4132886) terminated by uncaught signal 9
+RING_KILL n=58 old=4132886 new=4194326 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=12549 frames_after=12615
+slm: Component 'tl_gw' (pid 4194326) terminated by uncaught signal 9
+RING_KILL n=59 old=4194326 new=4255766 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=12746 frames_after=12811
+slm: Component 'tl_gw' (pid 4255766) terminated by uncaught signal 9
+RING_KILL n=60 old=4255766 new=4317206 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=12942 frames_after=13007
+slm: Component 'tl_gw' (pid 4317206) terminated by uncaught signal 9
+RING_KILL n=61 old=4317206 new=4378646 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=13139 frames_after=13204
+slm: Component 'tl_gw' (pid 4378646) terminated by uncaught signal 9
+RING_KILL n=62 old=4378646 new=4440086 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=13334 frames_after=13398
+slm: Component 'tl_gw' (pid 4440086) terminated by uncaught signal 9
+RING_KILL n=63 old=4440086 new=4501526 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=13528 frames_after=13595
+slm: Component 'tl_gw' (pid 4501526) terminated by uncaught signal 9
+RING_KILL n=64 old=4501526 new=4562966 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=13734 frames_after=13802
+slm: Component 'tl_gw' (pid 4562966) terminated by uncaught signal 9
+RING_KILL n=65 old=4562966 new=4620311 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=13939 frames_after=14008
+slm: Component 'tl_gw' (pid 4620311) terminated by uncaught signal 9
+RING_KILL n=66 old=4620311 new=4685846 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=14146 frames_after=14214
+slm: Component 'tl_gw' (pid 4685846) terminated by uncaught signal 9
+RING_KILL n=67 old=4685846 new=4747286 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=14354 frames_after=14424
+slm: Component 'tl_gw' (pid 4747286) terminated by uncaught signal 9
+RING_KILL n=68 old=4747286 new=4808726 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=14566 frames_after=14636
+slm: Component 'tl_gw' (pid 4808726) terminated by uncaught signal 9
+RING_KILL n=69 old=4808726 new=4870166 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=14778 frames_after=14845
+slm: Component 'tl_gw' (pid 4870166) terminated by uncaught signal 9
+RING_KILL n=70 old=4870166 new=4931606 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=14976 frames_after=15041
+slm: Component 'tl_gw' (pid 4931606) terminated by uncaught signal 9
+RING_KILL n=71 old=4931606 new=4993046 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=15173 frames_after=15238
+slm: Component 'tl_gw' (pid 4993046) terminated by uncaught signal 9
+RING_KILL n=72 old=4993046 new=5054486 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=15377 frames_after=15444
+slm: Component 'tl_gw' (pid 5054486) terminated by uncaught signal 9
+RING_KILL n=73 old=5054486 new=5115926 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=15578 frames_after=15644
+slm: Component 'tl_gw' (pid 5115926) terminated by uncaught signal 9
+RING_KILL n=74 old=5115926 new=5177366 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=15778 frames_after=15845
+slm: Component 'tl_gw' (pid 5177366) terminated by uncaught signal 9
+RING_KILL n=75 old=5177366 new=5238806 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=15983 frames_after=16051
+slm: Component 'tl_gw' (pid 5238806) terminated by uncaught signal 9
+RING_KILL n=76 old=5238806 new=5300246 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=16186 frames_after=16253
+slm: Component 'tl_gw' (pid 5300246) terminated by uncaught signal 9
+RING_KILL n=77 old=5300246 new=5361686 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=16389 frames_after=16456
+slm: Component 'tl_gw' (pid 5361686) terminated by uncaught signal 9
+RING_KILL n=78 old=5361686 new=5423126 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=16592 frames_after=16660
+slm: Component 'tl_gw' (pid 5423126) terminated by uncaught signal 9
+RING_KILL n=79 old=5423126 new=5484566 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=16795 frames_after=16863
+slm: Component 'tl_gw' (pid 5484566) terminated by uncaught signal 9
+RING_KILL n=80 old=5484566 new=5546006 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=17003 frames_after=17072
+slm: Component 'tl_gw' (pid 5546006) terminated by uncaught signal 9
+RING_KILL n=81 old=5546006 new=5607446 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=17204 frames_after=17270
+slm: Component 'tl_gw' (pid 5607446) terminated by uncaught signal 9
+RING_KILL n=82 old=5607446 new=5668886 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=17401 frames_after=17466
+slm: Component 'tl_gw' (pid 5668886) terminated by uncaught signal 9
+RING_KILL n=83 old=5668886 new=5730326 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=17605 frames_after=17672
+slm: Component 'tl_gw' (pid 5730326) terminated by uncaught signal 9
+RING_KILL n=84 old=5730326 new=5791766 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=17805 frames_after=17871
+slm: Component 'tl_gw' (pid 5791766) terminated by uncaught signal 9
+RING_KILL n=85 old=5791766 new=5853206 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=18004 frames_after=18071
+slm: Component 'tl_gw' (pid 5853206) terminated by uncaught signal 9
+RING_KILL n=86 old=5853206 new=5914646 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=18209 frames_after=18276
+slm: Component 'tl_gw' (pid 5914646) terminated by uncaught signal 9
+RING_KILL n=87 old=5914646 new=5976086 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=18411 frames_after=18478
+slm: Component 'tl_gw' (pid 5976086) terminated by uncaught signal 9
+RING_KILL n=88 old=5976086 new=6037526 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=18614 frames_after=18681
+slm: Component 'tl_gw' (pid 6037526) terminated by uncaught signal 9
+RING_KILL n=89 old=6037526 new=6098966 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=18818 frames_after=18887
+slm: Component 'tl_gw' (pid 6098966) terminated by uncaught signal 9
+RING_KILL n=90 old=6098966 new=6160406 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=19024 frames_after=19093
+slm: Component 'tl_gw' (pid 6160406) terminated by uncaught signal 9
+RING_KILL n=91 old=6160406 new=6221846 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=19231 frames_after=19300
+slm: Component 'tl_gw' (pid 6221846) terminated by uncaught signal 9
+RING_KILL n=92 old=6221846 new=6283286 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=19433 frames_after=19498
+slm: Component 'tl_gw' (pid 6283286) terminated by uncaught signal 9
+RING_KILL n=93 old=6283286 new=6344726 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=19631 frames_after=19697
+slm: Component 'tl_gw' (pid 6344726) terminated by uncaught signal 9
+RING_KILL n=94 old=6344726 new=6406166 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=19836 frames_after=19904
+slm: Component 'tl_gw' (pid 6406166) terminated by uncaught signal 9
+RING_KILL n=95 old=6406166 new=6467606 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=20037 frames_after=20103
+slm: Component 'tl_gw' (pid 6467606) terminated by uncaught signal 9
+RING_KILL n=96 old=6467606 new=6529046 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=20237 frames_after=20303
+slm: Component 'tl_gw' (pid 6529046) terminated by uncaught signal 9
+RING_KILL n=97 old=6529046 new=6590486 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=20443 frames_after=20509
+slm: Component 'tl_gw' (pid 6590486) terminated by uncaught signal 9
+RING_KILL n=98 old=6590486 new=6651926 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=20643 frames_after=20710
+slm: Component 'tl_gw' (pid 6651926) terminated by uncaught signal 9
+RING_KILL n=99 old=6651926 new=6713366 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=20845 frames_after=20913
+slm: Component 'tl_gw' (pid 6713366) terminated by uncaught signal 9
+RING_KILL n=100 old=6713366 new=6774806 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=21050 frames_after=21117
+slm: Component 'tl_gw' (pid 6774806) terminated by uncaught signal 9
+RING_KILL n=101 old=6774806 new=6836246 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=21252 frames_after=21319
+slm: Component 'tl_gw' (pid 6836246) terminated by uncaught signal 9
+RING_KILL n=102 old=6836246 new=6897686 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=21458 frames_after=21528
+slm: Component 'tl_gw' (pid 6897686) terminated by uncaught signal 9
+RING_KILL n=103 old=6897686 new=6959126 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=21660 frames_after=21725
+slm: Component 'tl_gw' (pid 6959126) terminated by uncaught signal 9
+RING_KILL n=104 old=6959126 new=7020566 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=21856 frames_after=21922
+slm: Component 'tl_gw' (pid 7020566) terminated by uncaught signal 9
+RING_KILL n=105 old=7020566 new=7082006 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=22059 frames_after=22127
+slm: Component 'tl_gw' (pid 7082006) terminated by uncaught signal 9
+RING_KILL n=106 old=7082006 new=7143446 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=22260 frames_after=22326
+slm: Component 'tl_gw' (pid 7143446) terminated by uncaught signal 9
+RING_KILL n=107 old=7143446 new=7204886 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=22460 frames_after=22526
+slm: Component 'tl_gw' (pid 7204886) terminated by uncaught signal 9
+RING_KILL n=108 old=7204886 new=7266326 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=22667 frames_after=22734
+slm: Component 'tl_gw' (pid 7266326) terminated by uncaught signal 9
+RING_KILL n=109 old=7266326 new=7327766 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=22868 frames_after=22935
+slm: Component 'tl_gw' (pid 7327766) terminated by uncaught signal 9
+RING_KILL n=110 old=7327766 new=7389206 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=23070 frames_after=23137
+slm: Component 'tl_gw' (pid 7389206) terminated by uncaught signal 9
+RING_KILL n=111 old=7389206 new=7450646 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=23276 frames_after=23343
+slm: Component 'tl_gw' (pid 7450646) terminated by uncaught signal 9
+RING_KILL n=112 old=7450646 new=7512086 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=23478 frames_after=23545
+slm: Component 'tl_gw' (pid 7512086) terminated by uncaught signal 9
+RING_KILL n=113 old=7512086 new=7573526 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=23684 frames_after=23754
+slm: Component 'tl_gw' (pid 7573526) terminated by uncaught signal 9
+RING_KILL n=114 old=7573526 new=7634966 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=23885 frames_after=23950
+slm: Component 'tl_gw' (pid 7634966) terminated by uncaught signal 9
+RING_KILL n=115 old=7634966 new=7696406 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=24080 frames_after=24145
+slm: Component 'tl_gw' (pid 7696406) terminated by uncaught signal 9
+RING_KILL n=116 old=7696406 new=7757846 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=24282 frames_after=24352
+slm: Component 'tl_gw' (pid 7757846) terminated by uncaught signal 9
+RING_KILL n=117 old=7757846 new=7819286 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=24483 frames_after=24549
+slm: Component 'tl_gw' (pid 7819286) terminated by uncaught signal 9
+RING_KILL n=118 old=7819286 new=7880726 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=24682 frames_after=24748
+slm: Component 'tl_gw' (pid 7880726) terminated by uncaught signal 9
+RING_KILL n=119 old=7880726 new=7942166 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=24889 frames_after=24956
+slm: Component 'tl_gw' (pid 7942166) terminated by uncaught signal 9
+RING_KILL n=120 old=7942166 new=8003606 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=25089 frames_after=25156
+slm: Component 'tl_gw' (pid 8003606) terminated by uncaught signal 9
+RING_KILL n=121 old=8003606 new=8065046 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=25290 frames_after=25357
+slm: Component 'tl_gw' (pid 8065046) terminated by uncaught signal 9
+RING_KILL n=122 old=8065046 new=8126486 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=25496 frames_after=25564
+slm: Component 'tl_gw' (pid 8126486) terminated by uncaught signal 9
+RING_KILL n=123 old=8126486 new=8187926 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=25698 frames_after=25766
+slm: Component 'tl_gw' (pid 8187926) terminated by uncaught signal 9
+RING_KILL n=124 old=8187926 new=8249366 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=25904 frames_after=25975
+slm: Component 'tl_gw' (pid 8249366) terminated by uncaught signal 9
+RING_KILL n=125 old=8249366 new=8310806 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=26108 frames_after=26173
+slm: Component 'tl_gw' (pid 8310806) terminated by uncaught signal 9
+RING_KILL n=126 old=8310806 new=8372246 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=26302 frames_after=26367
+slm: Component 'tl_gw' (pid 8372246) terminated by uncaught signal 9
+RING_KILL n=127 old=8372246 new=8433686 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=26499 frames_after=26570
+slm: Component 'tl_gw' (pid 8433686) terminated by uncaught signal 9
+RING_KILL n=128 old=8433686 new=8495126 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=26702 frames_after=26767
+slm: Component 'tl_gw' (pid 8495126) terminated by uncaught signal 9
+RING_KILL n=129 old=8495126 new=8556566 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=26899 frames_after=26964
+slm: Component 'tl_gw' (pid 8556566) terminated by uncaught signal 9
+RING_KILL n=130 old=8556566 new=8618006 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=27106 frames_after=27174
+slm: Component 'tl_gw' (pid 8618006) terminated by uncaught signal 9
+RING_KILL n=131 old=8618006 new=8679446 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=27307 frames_after=27373
+slm: Component 'tl_gw' (pid 8679446) terminated by uncaught signal 9
+RING_KILL n=132 old=8679446 new=8740886 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=27506 frames_after=27574
+slm: Component 'tl_gw' (pid 8740886) terminated by uncaught signal 9
+RING_KILL n=133 old=8740886 new=8802326 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=27715 frames_after=27782
+slm: Component 'tl_gw' (pid 8802326) terminated by uncaught signal 9
+RING_KILL n=134 old=8802326 new=8863766 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=27917 frames_after=27984
+slm: Component 'tl_gw' (pid 8863766) terminated by uncaught signal 9
+RING_KILL n=135 old=8863766 new=8925206 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=28122 frames_after=28192
+slm: Component 'tl_gw' (pid 8925206) terminated by uncaught signal 9
+RING_KILL n=136 old=8925206 new=8986646 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=28328 frames_after=28393
+slm: Component 'tl_gw' (pid 8986646) terminated by uncaught signal 9
+RING_KILL n=137 old=8986646 new=9048086 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=28523 frames_after=28587
+slm: Component 'tl_gw' (pid 9048086) terminated by uncaught signal 9
+RING_KILL n=138 old=9048086 new=9109526 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=28717 frames_after=28784
+slm: Component 'tl_gw' (pid 9109526) terminated by uncaught signal 9
+RING_KILL n=139 old=9109526 new=9170966 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=28917 frames_after=28983
+slm: Component 'tl_gw' (pid 9170966) terminated by uncaught signal 9
+RING_KILL n=140 old=9170966 new=9232406 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=29114 frames_after=29179
+slm: Component 'tl_gw' (pid 9232406) terminated by uncaught signal 9
+RING_KILL n=141 old=9232406 new=9293846 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=29320 frames_after=29390
+slm: Component 'tl_gw' (pid 9293846) terminated by uncaught signal 9
+RING_KILL n=142 old=9293846 new=9355286 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=29521 frames_after=29587
+slm: Component 'tl_gw' (pid 9355286) terminated by uncaught signal 9
+RING_KILL n=143 old=9355286 new=9416726 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=29718 frames_after=29787
+slm: Component 'tl_gw' (pid 9416726) terminated by uncaught signal 9
+RING_KILL n=144 old=9416726 new=9478166 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=29928 frames_after=29996
+slm: Component 'tl_gw' (pid 9478166) terminated by uncaught signal 9
+RING_KILL n=145 old=9478166 new=9539606 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=30130 frames_after=30197
+slm: Component 'tl_gw' (pid 9539606) terminated by uncaught signal 9
+RING_KILL n=146 old=9539606 new=9601046 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=30336 frames_after=30406
+slm: Component 'tl_gw' (pid 9601046) terminated by uncaught signal 9
+RING_KILL n=147 old=9601046 new=9662486 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=30544 frames_after=30609
+slm: Component 'tl_gw' (pid 9662486) terminated by uncaught signal 9
+RING_KILL n=148 old=9662486 new=9723926 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=30738 frames_after=30803
+slm: Component 'tl_gw' (pid 9723926) terminated by uncaught signal 9
+RING_KILL n=149 old=9723926 new=9785366 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=30933 frames_after=30997
+slm: Component 'tl_gw' (pid 9785366) terminated by uncaught signal 9
+RING_KILL n=150 old=9785366 new=9846806 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=31131 frames_after=31196
+slm: Component 'tl_gw' (pid 9846806) terminated by uncaught signal 9
+RING_KILL n=151 old=9846806 new=9908246 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=31326 frames_after=31391
+slm: Component 'tl_gw' (pid 9908246) terminated by uncaught signal 9
+RING_KILL n=152 old=9908246 new=9969686 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=31532 frames_after=31603
+slm: Component 'tl_gw' (pid 9969686) terminated by uncaught signal 9
+RING_KILL n=153 old=9969686 new=10031126 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=31735 frames_after=31799
+slm: Component 'tl_gw' (pid 10031126) terminated by uncaught signal 9
+RING_KILL n=154 old=10031126 new=10092566 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=31929 frames_after=31999
+slm: Component 'tl_gw' (pid 10092566) terminated by uncaught signal 9
+RING_KILL n=155 old=10092566 new=10154006 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=32141 frames_after=32210
+slm: Component 'tl_gw' (pid 10154006) terminated by uncaught signal 9
+RING_KILL n=156 old=10154006 new=10215446 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=32342 frames_after=32408
+slm: Component 'tl_gw' (pid 10215446) terminated by uncaught signal 9
+RING_KILL n=157 old=10215446 new=10276886 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=32543 frames_after=32614
+slm: Component 'tl_gw' (pid 10276886) terminated by uncaught signal 9
+RING_KILL n=158 old=10276886 new=10338326 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=32756 frames_after=32820
+slm: Component 'tl_gw' (pid 10338326) terminated by uncaught signal 9
+RING_KILL n=159 old=10338326 new=10399766 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=32950 frames_after=33015
+slm: Component 'tl_gw' (pid 10399766) terminated by uncaught signal 9
+RING_KILL n=160 old=10399766 new=10461206 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=33145 frames_after=33210
+slm: Component 'tl_gw' (pid 10461206) terminated by uncaught signal 9
+RING_KILL n=161 old=10461206 new=10522646 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=33346 frames_after=33411
+slm: Component 'tl_gw' (pid 10522646) terminated by uncaught signal 9
+RING_KILL n=162 old=10522646 new=10584086 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=33540 frames_after=33605
+slm: Component 'tl_gw' (pid 10584086) terminated by uncaught signal 9
+RING_KILL n=163 old=10584086 new=10645526 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=33744 frames_after=33815
+slm: Component 'tl_gw' (pid 10645526) terminated by uncaught signal 9
+RING_KILL n=164 old=10645526 new=10706966 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=33949 frames_after=34014
+slm: Component 'tl_gw' (pid 10706966) terminated by uncaught signal 9
+RING_KILL n=165 old=10706966 new=10768406 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=34145 frames_after=34211
+slm: Component 'tl_gw' (pid 10768406) terminated by uncaught signal 9
+RING_KILL n=166 old=10768406 new=10829846 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=34353 frames_after=34423
+slm: Component 'tl_gw' (pid 10829846) terminated by uncaught signal 9
+RING_KILL n=167 old=10829846 new=10891286 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=34555 frames_after=34620
+slm: Component 'tl_gw' (pid 10891286) terminated by uncaught signal 9
+RING_KILL n=168 old=10891286 new=10952726 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=34755 frames_after=34825
+slm: Component 'tl_gw' (pid 10952726) terminated by uncaught signal 9
+RING_KILL n=169 old=10952726 new=11014166 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=34968 frames_after=35034
+slm: Component 'tl_gw' (pid 11014166) terminated by uncaught signal 9
+RING_KILL n=170 old=11014166 new=11075606 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=35164 frames_after=35229
+slm: Component 'tl_gw' (pid 11075606) terminated by uncaught signal 9
+RING_KILL n=171 old=11075606 new=11137046 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=35358 frames_after=35423
+slm: Component 'tl_gw' (pid 11137046) terminated by uncaught signal 9
+RING_KILL n=172 old=11137046 new=11198486 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=35555 frames_after=35620
+slm: Component 'tl_gw' (pid 11198486) terminated by uncaught signal 9
+RING_KILL n=173 old=11198486 new=11259926 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=35750 frames_after=35814
+slm: Component 'tl_gw' (pid 11259926) terminated by uncaught signal 9
+RING_KILL n=174 old=11259926 new=11321366 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=35944 frames_after=36009
+slm: Component 'tl_gw' (pid 11321366) terminated by uncaught signal 9
+RING_KILL n=175 old=11321366 new=11382806 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=36146 frames_after=36211
+slm: Component 'tl_gw' (pid 11382806) terminated by uncaught signal 9
+RING_KILL n=176 old=11382806 new=11444246 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=36341 frames_after=36405
+slm: Component 'tl_gw' (pid 11444246) terminated by uncaught signal 9
+RING_KILL n=177 old=11444246 new=11505686 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=36547 frames_after=36618
+slm: Component 'tl_gw' (pid 11505686) terminated by uncaught signal 9
+RING_KILL n=178 old=11505686 new=11567126 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=36752 frames_after=36817
+slm: Component 'tl_gw' (pid 11567126) terminated by uncaught signal 9
+RING_KILL n=179 old=11567126 new=11628566 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=36950 frames_after=37020
+slm: Component 'tl_gw' (pid 11628566) terminated by uncaught signal 9
+RING_KILL n=180 old=11628566 new=11690006 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=37162 frames_after=37232
+slm: Component 'tl_gw' (pid 11690006) terminated by uncaught signal 9
+RING_KILL n=181 old=11690006 new=11751446 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=37362 frames_after=37426
+slm: Component 'tl_gw' (pid 11751446) terminated by uncaught signal 9
+RING_KILL n=182 old=11751446 new=11812886 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=37556 frames_after=37621
+slm: Component 'tl_gw' (pid 11812886) terminated by uncaught signal 9
+RING_KILL n=183 old=11812886 new=11874326 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=37763 frames_after=37830
+slm: Component 'tl_gw' (pid 11874326) terminated by uncaught signal 9
+RING_KILL n=184 old=11874326 new=11935766 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=37960 frames_after=38025
+slm: Component 'tl_gw' (pid 11935766) terminated by uncaught signal 9
+RING_KILL n=185 old=11935766 new=11997206 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=38159 frames_after=38230
+slm: Component 'tl_gw' (pid 11997206) terminated by uncaught signal 9
+RING_KILL n=186 old=11997206 new=12058646 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=38370 frames_after=38436
+slm: Component 'tl_gw' (pid 12058646) terminated by uncaught signal 9
+RING_KILL n=187 old=12058646 new=12120086 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=38567 frames_after=38632
+slm: Component 'tl_gw' (pid 12120086) terminated by uncaught signal 9
+RING_KILL n=188 old=12120086 new=12181526 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=38770 frames_after=38841
+slm: Component 'tl_gw' (pid 12181526) terminated by uncaught signal 9
+RING_KILL n=189 old=12181526 new=12242966 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=38977 frames_after=39042
+slm: Component 'tl_gw' (pid 12242966) terminated by uncaught signal 9
+RING_KILL n=190 old=12242966 new=12304406 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=39172 frames_after=39238
+slm: Component 'tl_gw' (pid 12304406) terminated by uncaught signal 9
+RING_KILL n=191 old=12304406 new=12365846 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=39379 frames_after=39450
+slm: Component 'tl_gw' (pid 12365846) terminated by uncaught signal 9
+RING_KILL n=192 old=12365846 new=12427286 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=39582 frames_after=39647
+slm: Component 'tl_gw' (pid 12427286) terminated by uncaught signal 9
+RING_KILL n=193 old=12427286 new=12488726 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=39777 frames_after=39841
+slm: Component 'tl_gw' (pid 12488726) terminated by uncaught signal 9
+RING_KILL n=194 old=12488726 new=12550166 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=39980 frames_after=40049
+slm: Component 'tl_gw' (pid 12550166) terminated by uncaught signal 9
+RING_KILL n=195 old=12550166 new=12611606 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=40180 frames_after=40244
+slm: Component 'tl_gw' (pid 12611606) terminated by uncaught signal 9
+RING_KILL n=196 old=12611606 new=12673046 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=40375 frames_after=40445
+slm: Component 'tl_gw' (pid 12673046) terminated by uncaught signal 9
+RING_KILL n=197 old=12673046 new=12734486 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=40587 frames_after=40652
+slm: Component 'tl_gw' (pid 12734486) terminated by uncaught signal 9
+RING_KILL n=198 old=12734486 new=12795926 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=40783 frames_after=40848
+slm: Component 'tl_gw' (pid 12795926) terminated by uncaught signal 9
+RING_KILL n=199 old=12795926 new=12857366 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=40983 frames_after=41053
+slm: Component 'tl_gw' (pid 12857366) terminated by uncaught signal 9
+RING_KILL n=200 old=12857366 new=12918806 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=41191 frames_after=41256
+KILL_END frames_ok=41588 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=1464 last_seq=43051 sync_discarded=14 alarms=0 sender_restarts=0 reset_cause=- prev_fault=- overruns=0 restarts_resumed=200 pid=12918806 input_err=0 eof=0 input_stall=0 guard=off proposals=0 accepted=0 cmd_written=0 frames_written=0 write_err=0 acked=0 ack_not_applied=0 acks_stale=0 retries=0 node_unresponsive=0 reboots_seen=0 reboots_cancelled=0 acks_dropped=0 input_alive=1 rej_opcode=0 rej_arg=0 rej_rate=0 rej_safe_rate=0 rej_reboot_talking=0 rej_reboot_alarm=0 rej_reboot_rate=0 rej_busy=0 rej_queue_full=0 rej_no_downlink=0 rej_reboot_blind=0 devctl_bad=0 node_mode=-1 node_period_ms=-1 node_rx_bad=-1 last_verdict=- rx_restarts=0 bat_frames=0 bat_mv=0 bat_ma=0 bat_soc=0 bat_temp_cdeg=0 bat_alarm_bits=0x0000 bat_alarm_edges=0 bat_bad=0 ring_wakes_bell=1090 ring_wakes_deadline=0 guard_resumes=0 inflight_dropped=0 guard_restore=none guard_save_err=0 last_cmd_seq=-1 last_ack_seq=-1 last_ack_status=-1 alarm_latched=0 bat_stale=0 cmd_inflight=none
+KILL_LOST=0
+KILL_COUNT_CHECK frames_growth=40842 seq_growth_mod=40842
+KILL_SEQ_CHECK first_seq=1464 last_seq=43051 span_mod=41588 frames_ok=41588 frames_ok_mod=41588 match=1
+KILL_SILENT=0 input_stall_end=0
+KILL_RING kills=200 of=200 frames_ok=41588 seq_lost=0 overruns=0 restarts_resumed=200
+KILL_RC=0

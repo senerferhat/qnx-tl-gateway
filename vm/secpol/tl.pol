@@ -1,0 +1,85 @@
+# tl.pol - this project's part of the security policy (vm/post_start.secpol, the gate's secpol boot).
+# The gate builds the image with mkqnximage --secpol=secure and the policy = vm/secpol/system.pol (the rules the stock
+# image's own services need, generated once by secpolgenerate, see that file) followed by this file
+# (scripts/qnx-vm.ps1 -Secpol secure -Policy system.pol,tl.pol). In that image procnto enforces the compiled policy for
+# every type from the first process on; secpolgenerate is not in the image.
+#
+# Language: com.qnx.doc.security.system/topic/manual/secpol_language.md (type, allow ... self:ability {...}, nonroot,
+# allow_attach, custom classes); image options: com.qnx.doc.security.system/topic/manual/mkqnximage_secpol.md;
+# permission by object type: com.qnx.doc.security.system/topic/manual/restrict_permissions_by_object.md.
+
+# --- types of this project's processes -------------------------------------------------------------------------------
+# tl_gw (the gateway, started with on -T tl_gw_t): its channel carries the type of its process.
+type tl_gw_t;
+# tl_rx (the serial reader in ring mode): the slm configs (vm/slm-*.xml) start every component with a type.
+type tl_rx_t;
+# tl_policy (the smart part).
+type tl_policy_t;
+# A type with no channel rule: the secpol case runs a reader as tl_none_t to show that a type the policy gives no
+# connection reaches nothing (not even a read of the world-readable status name).
+type tl_none_t;
+# A client type that reaches tl_gw's channel but has no tl_gw_name permission: the secpol case runs a reader and a
+# proposer as tl_reader_t to show that the channel rule alone gives reading, not writing.
+type tl_reader_t;
+
+# --- object types and the custom class tl_gw checks ------------------------------------------------------------------
+# The two names of tl_gw as objects: the status name (/dev/tl...) and the command name (/dev/tl..._cmd). tl_gw asks
+# secpol_check_permission(client, <name's type>, tl_gw_name:open_write) for every WRITE open (src/tl_gw.c io_open) and
+# again for every proposal on the command name (io_devctl).
+type tl_status_t;
+type tl_cmd_t;
+class tl_gw_name { open_write };
+
+# --- tl_gw_t ---------------------------------------------------------------------------------------------------------
+# What tl_gw needs in the secpol case (a root process replaying a capture file): attach its two names, the abilities
+# its start needs (taken from secpolgenerate's output for this type in the generation boot: pathspace and public_channel
+# to attach, prot_exec and map_fixed for the loader, priorities up to the guard thread's 71), and a connection to the
+# disk driver to read the capture. No nonroot: tl_gw runs as root. The names are this case's (tl_gw -n /dev/tl_s); a
+# deployment lists its own.
+allow_attach tl_gw_t {
+    /dev/tl_s
+    /dev/tl_s_cmd
+};
+allow tl_gw_t self:ability {
+    pathspace
+    public_channel
+    prot_exec
+    map_fixed
+    priority:0-71
+    channel_connect:devb_t
+};
+
+# --- tl_none_t -------------------------------------------------------------------------------------------------------
+# Only what it takes to start a program as uid/gid 1000 under this type (on -T tl_none_t -u 1000:1000): no channel
+# connect to any typed channel, so it cannot reach tl_gw, the serial driver or the disk.
+allow tl_none_t self:ability {
+    nonroot
+    setuid:1000
+    setgid:1000
+};
+
+# --- tl_reader_t -----------------------------------------------------------------------------------------------------
+# Start as uid/gid 1000 and connect to tl_gw's channel: it can read the status name. No tl_gw_name rule, so tl_gw
+# refuses its write open of the command name although that name's file mode (0220, group 1000) admits gid 1000.
+allow tl_reader_t self:ability {
+    nonroot
+    setuid:1000
+    setgid:1000
+    channel_connect:tl_gw_t
+};
+
+# --- tl_policy_t -----------------------------------------------------------------------------------------------------
+# May connect only to tl_gw's channel; may open the COMMAND name for writing (to propose); no rule lets any type open
+# the STATUS name for writing. Abilities: switch to uid/gid 1000 once, and its sporadic priorities 1..12 (the subrange
+# it locks itself).
+# nonroot: abilities in an allow rule are granted to root only unless nonroot is given; tl_policy drops to uid 1000
+# early, so both domains need them (secpol_language.md "Granting abilities to non-root processes"; channel_connect as an
+# ability: same page, "allow mm_client self:ability { nonroot channel_connect:mm_server }").
+allow tl_policy_t self:ability {
+    nonroot
+    setuid:1000
+    setgid:1000
+    priority:1-12
+    channel_connect:tl_gw_t
+};
+allow tl_policy_t tl_cmd_t:tl_gw_name open_write;

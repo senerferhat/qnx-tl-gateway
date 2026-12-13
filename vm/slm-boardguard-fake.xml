@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<!--
+  SLM configuration for the DRY RUN of the board guard case against the fake node (scripts/board-guard.ps1 -FakeNode,
+  vm/post_start.boardguard with FAKE=1). NOT used by the gate. The same as vm/slm-boardguard.xml, except that the node is
+  src/tl_fakenode in live mode (-B 100 -b: the board's battery replay shape) on two root-only FIFOs instead of /dev/ser2:
+  tl_rx reads /data/var/bg/up, the guard writes /data/var/bg/down. Evidence as in vm/slm-boardguard.xml (slm.md).
+-->
+<SLM:system>
+    <SLM:component name="tl_rx">
+        <SLM:command>/data/var/app/tl_rx</SLM:command>
+        <SLM:type>tl_rx_t</SLM:type>
+        <SLM:priority>70f</SLM:priority>
+        <SLM:args>-o /tl_ring_bg -i /data/var/bg/up -s 65536</SLM:args>
+        <SLM:stderr iomode="a">/dev/shmem/bg_rx.err</SLM:stderr>
+        <SLM:waitfor wait="pathname">/dev/shmem/tl_ring_bg</SLM:waitfor>
+        <SLM:repair>stop</SLM:repair>
+    </SLM:component>
+    <SLM:component name="tl_gw">
+        <SLM:command>/data/var/app/tl_gw</SLM:command>
+        <SLM:type>tl_gw_t</SLM:type>
+        <SLM:priority>70f</SLM:priority>
+        <SLM:args>-n /dev/tl_bg -r /tl_ring_bg -W /data/var/bg/down -g 1000 -G 71</SLM:args>
+        <SLM:stderr iomode="a">/dev/shmem/bg_gw.err</SLM:stderr>
+        <SLM:depend state="session">tl_rx</SLM:depend>
+        <SLM:waitfor wait="pathname">/dev/tl_bg</SLM:waitfor>
+        <SLM:repair backoff="0">restart</SLM:repair>
+    </SLM:component>
+</SLM:system>

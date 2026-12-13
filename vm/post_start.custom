@@ -1,0 +1,462 @@
+# Runs at the end of QNX boot (copied into the image by scripts/qnx-vm.ps1). Programs are in /data/var/app/.
+# The gate's VM smoke needs the line SMOKE_RC=0 on the console. ksh syntax (QNX /bin/sh is ksh).
+echo SMOKE_BEGIN
+
+# M3: replay the recorded board stream through the /dev/tl resource manager and wait for eof=1.
+/data/var/app/tl_gw -i /data/var/app/board-2026-12-06-110s.bin &
+TL=""
+i=0
+while [ $i -lt 60 ]; do
+    TL=$(cat /dev/tl 2>/dev/null)
+    case "$TL" in
+    *eof=1*) break ;;
+    esac
+    i=$((i + 1))
+    sleep 1
+done
+echo "TL_STATS $TL"
+
+/data/var/app/smoke
+SMOKE=$?
+
+# Pass only if eof=1, frames_ok >= 10000 and every err_* and seq_* counter is 0. M4 part 3: tl_gw drops the input up to and
+# including the first 0x00 (start-up sync). The capture is 194 310 bytes = 11 430 x (16-byte frame + 0x00) and starts with
+# frame bytes, so the first frame is dropped: exactly sync_discarded=17 and frames_ok=11429 are expected.
+TLOK=1
+case " $TL " in
+*" frames_ok=11429 "*) ;;
+*) TLOK=0 ;;
+esac
+case " $TL " in
+*" sync_discarded=17 "*) ;;
+*) TLOK=0 ;;
+esac
+HAVE_FRAMES=0
+HAVE_EOF=0
+for kv in $TL; do
+    k=${kv%%=*}
+    v=${kv#*=}
+    case "$k" in
+    frames_ok)
+        HAVE_FRAMES=1
+        [ "$v" -ge 10000 ] 2>/dev/null || TLOK=0
+        ;;
+    eof)
+        [ "$v" = 1 ] && HAVE_EOF=1
+        ;;
+    err_* | seq_*)
+        [ "$v" = 0 ] || TLOK=0
+        ;;
+    esac
+done
+[ $HAVE_FRAMES = 1 ] || TLOK=0
+[ $HAVE_EOF = 1 ] || TLOK=0
+
+# M4: alarm notification. tl_watch arms an ionotify pulse on /dev/tl_fault (it retries the open until tl_gw has attached),
+# tl_gw waits 1 s (-D 1) before replaying the same recording with one corrupted frame (-F 5000).
+/data/var/app/tl_watch -p /dev/tl_fault -c 1 -t 60 &
+WPID=$!
+/data/var/app/tl_gw -n /dev/tl_fault -i /data/var/app/board-2026-12-06-110s.bin -F 5000 -D 1 &
+FT=""
+i=0
+while [ $i -lt 60 ]; do
+    FT=$(cat /dev/tl_fault 2>/dev/null)
+    case "$FT" in
+    *eof=1*) break ;;
+    esac
+    i=$((i + 1))
+    sleep 1
+done
+echo "FAULT_STATS $FT"
+wait $WPID
+WRC=$?
+echo "TL_WATCH_RC=$WRC"
+
+# Pass only if tl_watch got its alarm (exit 0) and the fault run shows exactly the one injected CRC error and one alarm.
+# frames_ok: 11 430 - 1 (start-up sync drops the first frame, M4 part 3) - 1 (the corrupted frame) = 11428.
+FAULTOK=1
+[ $WRC = 0 ] || FAULTOK=0
+case " $FT " in
+*" frames_ok=11428 "*) ;;
+*) FAULTOK=0 ;;
+esac
+case " $FT " in
+*" err_crc=1 "*) ;;
+*) FAULTOK=0 ;;
+esac
+case " $FT " in
+*" alarms=1 "*) ;;
+*) FAULTOK=0 ;;
+esac
+case "$FT" in
+*eof=1*) ;;
+*) FAULTOK=0 ;;
+esac
+
+# Input failure: a nonexistent input path must raise one alarm (despite the retries) and show input_err, not eof=1.
+/data/var/app/tl_watch -p /dev/tl_bad -c 1 -t 30 &
+BPID=$!
+/data/var/app/tl_gw -n /dev/tl_bad -i /data/var/app/does-not-exist -D 1 &
+wait $BPID
+BRC=$?
+sleep 2
+BAD=$(cat /dev/tl_bad 2>/dev/null)
+echo "BAD_INPUT_STATS $BAD"
+echo "BAD_INPUT_WATCH_RC=$BRC"
+BADOK=1
+[ $BRC = 0 ] || BADOK=0
+case " $BAD " in
+*" alarms=1 "*) ;;
+*) BADOK=0 ;;
+esac
+case " $BAD " in
+*" input_err=0 "*) BADOK=0 ;;
+*" input_err="*) ;;
+*) BADOK=0 ;;
+esac
+case " $BAD " in
+*" eof=0 "*) ;;
+*) BADOK=0 ;;
+esac
+
+# M4c: sender restart. restart-splice.bin (scripts/make-restart-capture.py; the same bytes as tests/test_tl_ring.c
+# restart_capture()) is 3000 recorded frames, a frame cut by a board reset, a lone 0x00, hello (seq 0), boot (seq 1, reset
+# cause pin) and 2000 sensor frames (seq 2..2001). Expected: frames_ok=5001 (2999 after the start-up sync + hello + boot +
+# 2000), seq_lost=0 and seq_unexpected=0 (the hello is the new reference, not a loss), sender_restarts=1, reset_cause=pin,
+# prev_fault=0, one decode error (the cut frame), alarms=1 (the cut frame is folded into the restart: one alarm per board
+# reset), eof=1, and a tl_watch line 'TL_ALARM n=1 board restarted (cause: pin reset) ...'.
+# M4c review item 1: restart-nohello.bin is the same with the hello's CRC broken (the hello is lost): the boot frame with no
+# hello before it is the restart. Expected: frames_ok=5000 (no hello), two decode errors (cut frame, hello), and the rest as
+# above (seq_lost=0, sender_restarts=1, cause pin, alarms=1). tl_watch writes to a file in /dev/shmem; it is stopped by pid.
+# restart_case <tag> <file> <name> <frames_ok> <decode errors>: prints <tag>_STATS, <tag>_WATCH seen=0|1; sets SRCASE=1|0.
+restart_case() {
+    SR_OUT=/dev/shmem/tl_restart_watch_$1.txt
+    : >$SR_OUT
+    /data/var/app/tl_watch -p $3 -c 1 -t 30 >$SR_OUT 2>&1 &
+    SWPID=$!
+    /data/var/app/tl_gw -n $3 -i /data/var/app/$2 -D 1 &
+    SR=""
+    i=0
+    while [ $i -lt 30 ]; do
+        SR=$(cat $3 2>/dev/null)
+        case "$SR" in
+        *eof=1*) break ;;
+        esac
+        i=$((i + 1))
+        sleep 1
+    done
+    sleep 1
+    kill -9 "$SWPID" 2>/dev/null
+    SRW=$(cat $SR_OUT 2>/dev/null)
+    echo "$1_STATS $SR"
+    case "$SRW" in
+    *"TL_ALARM n=1 board restarted (cause: pin reset)"*) SRSEEN=1 ;;
+    *) SRSEEN=0 ;;
+    esac
+    echo "$1_WATCH seen=$SRSEEN"
+    SRCASE=$SRSEEN
+    SRERR=0
+    for kv in $SR; do
+        case "$kv" in
+        err_*=*) SRERR=$((SRERR + ${kv#*=})) ;;
+        esac
+    done
+    [ $SRERR = $5 ] || SRCASE=0
+    for want in frames_ok=$4 seq_lost=0 seq_unexpected=0 sender_restarts=1 reset_cause=pin prev_fault=0 alarms=1 eof=1; do
+        case " $SR " in
+        *" $want "*) ;;
+        *) SRCASE=0 ;;
+        esac
+    done
+}
+restart_case SENDER_RESTART restart-splice.bin /dev/tl_restart 5001 1
+SROK=$SRCASE
+SR1=$SR # its tl_gw is stopped by pid before the SLM phase, like the second case's ($SR)
+restart_case LOST_HELLO restart-nohello.bin /dev/tl_nohello 5000 2
+echo "LOST_HELLO_RC=$((1 - SRCASE))"
+[ $SRCASE = 1 ] || SROK=0
+echo "SENDER_RESTART_RC=$((1 - SROK))"
+
+# M4 part 2: restart under SLM. slm runs vm/slm-tl.xml (component tl_gw on /dev/tl_live, repair restart). The pid comes from the
+# pid= field of the /dev/tl_live line, i.e. from the process that actually serves the name.
+# slay asks "(y/N)?" on the console for each process when more than one matches (gate round 1 hung there), so the phase 1 and 2
+# instances are stopped first by their exact pid (their own pid= field), leaving the SLM-managed tl_gw as the only match.
+# Every slay also reads /dev/null, so a prompt can never block the boot.
+#   slm     com.qnx.doc.neutrino.utilities/topic/s/slm.md
+#   slmctl  com.qnx.doc.neutrino.utilities/topic/s/slmctl.md
+#   slay    com.qnx.doc.neutrino.utilities/topic/s/slay.md
+pid_of_line() {
+    _p=""
+    for kv in $1; do
+        case "$kv" in
+        pid=*) _p=${kv#pid=} ;;
+        esac
+    done
+    echo "$_p"
+}
+tl_pid() {
+    pid_of_line "$(cat "$1" 2>/dev/null)"
+}
+
+for p in $(pid_of_line "$TL") $(pid_of_line "$FT") $(pid_of_line "$BAD") $(pid_of_line "$SR1") $(pid_of_line "$SR"); do
+    kill -9 "$p" 2>/dev/null
+    i=0
+    while [ $i -lt 10 ] && kill -0 "$p" 2>/dev/null; do
+        i=$((i + 1))
+        sleep 1
+    done
+done
+
+# -R 30/min: slm.md (com.qnx.doc.neutrino.utilities/topic/s/slm.md, option -R frequency, and "Normal vs. abnormal termination")
+# says slm stops restarting a component that died too often, with a default of 2 recovery attempts per minute. The M5 soak
+# kills tl_gw 10 times in quick succession (gate round 1 stopped at cycle 3 with the default), so the limit is raised for this run.
+slm -R 30/min /data/var/app/slm-tl.xml &
+OLDPID=""
+i=0
+while [ $i -lt 20 ]; do
+    OLDPID=$(tl_pid /dev/tl_live)
+    [ -n "$OLDPID" ] && break
+    i=$((i + 1))
+    sleep 1
+done
+# M5 soak: SOAK_N consecutive kill/restart cycles under this one slm instance. Each cycle kills the serving tl_gw and waits
+# (bounded, <= 20 polls of 1 s, the same bound as the M4 single kill) for /dev/tl_live to show a non-empty pid different from the
+# previous one. One SOAK_CYCLE line per cycle; the soak stops at the first failed cycle. Cycle 1 also prints the M4 RESTART_OK or
+# RESTART_FAIL line, unchanged. A normal cycle costs about one poll.
+# This replays a recording: it measures restart success only, not frame loss or restart timing.
+SOAK_N=10
+NEWPID=""
+RESTARTOK=0
+SOAKOK=0
+PREVPID=$OLDPID
+k=1
+if [ -n "$OLDPID" ]; then
+    while [ $k -le $SOAK_N ]; do
+        slay -s KILL tl_gw </dev/null
+        CURPID=""
+        GOT=0
+        i=0
+        while [ $i -lt 20 ]; do
+            sleep 1
+            CURPID=$(tl_pid /dev/tl_live)
+            if [ -n "$CURPID" ] && [ "$CURPID" != "$PREVPID" ]; then
+                GOT=1
+                break
+            fi
+            i=$((i + 1))
+        done
+        echo "SOAK_CYCLE n=$k old=$PREVPID new=$CURPID"
+        if [ $k = 1 ]; then
+            NEWPID=$CURPID
+            RESTARTOK=$GOT
+            if [ $RESTARTOK = 1 ]; then
+                echo "RESTART_OK old=$OLDPID new=$NEWPID"
+            else
+                echo "RESTART_FAIL old=$OLDPID new=$NEWPID"
+            fi
+        fi
+        [ $GOT = 1 ] || break
+        SOAKOK=$((SOAKOK + 1))
+        PREVPID=$CURPID
+        k=$((k + 1))
+    done
+else
+    echo "RESTART_FAIL old=$OLDPID new=$NEWPID"
+fi
+echo "SOAK_RESTARTS ok=$SOAKOK of=$SOAK_N"
+# Stop slm first (so it does not restart tl_gw again), then the remaining tl_gw, so the boot ends cleanly.
+slay slm </dev/null >/dev/null 2>&1
+sleep 1
+slay -s KILL tl_gw </dev/null >/dev/null 2>&1
+
+# M4b ring soak (deterministic proof of zero loss across decoder restarts). slm runs vm/slm-ring.xml: tl_rx replays the
+# recording into the shared-memory ring /tl_ring with -P 2500 (paced so all 20 kills fall inside the replay), tl_gw -r decodes it on /dev/tl_soak and commits a
+# checkpoint after every frame. The decoder is killed RING_KILLS (20) times by exact pid (kill -9, its own pid= field), each time
+# while the replay is still running (eof=0 before the kill); slm restarts it and it resumes from its checkpoint. At eof the
+# counters of the last instance are the totals of all instances (they are carried in the checkpoint), so they must equal
+# the uninterrupted file replay of phase 1 exactly: frames_ok = EXPECTED, every err_*/seq_* 0, overruns=0,
+# restarts_resumed=RING_KILLS, sync_discarded=17 (only the very first start syncs). Prints
+# RING_SOAK kills=<n> frames=<n> expected=<n> lost=<expected - frames>.
+#   slm        com.qnx.doc.neutrino.utilities/topic/s/slm.md (-R frequency: see the M5 soak above)
+#   slay       com.qnx.doc.neutrino.utilities/topic/s/slay.md
+field_of_line() {
+    _v=""
+    for kv in $2; do
+        case "$kv" in
+        "$1"=*) _v=${kv#*=} ;;
+        esac
+    done
+    echo "$_v"
+}
+EXPECTED=$(field_of_line frames_ok "$TL")
+RING_KILLS=20 # the kill-20 case runs in every gate (the board run was 20 kills too)
+slm -R 30/min /data/var/app/slm-ring.xml &
+RPID=""
+i=0
+while [ $i -lt 20 ]; do
+    RPID=$(tl_pid /dev/tl_soak)
+    [ -n "$RPID" ] && break
+    i=$((i + 1))
+    sleep 1
+done
+RKILLS=0
+RMID=0
+k=1
+if [ -n "$RPID" ]; then
+    while [ $k -le $RING_KILLS ]; do
+        sleep 1
+        RB=$(cat /dev/tl_soak 2>/dev/null)
+        kill -9 "$RPID" 2>/dev/null
+        CURPID=""
+        GOT=0
+        i=0
+        while [ $i -lt 20 ]; do
+            sleep 1
+            CURPID=$(tl_pid /dev/tl_soak)
+            if [ -n "$CURPID" ] && [ "$CURPID" != "$RPID" ]; then
+                GOT=1
+                break
+            fi
+            i=$((i + 1))
+        done
+        echo "RING_KILL n=$k old=$RPID new=$CURPID frames_before=$(field_of_line frames_ok "$RB") eof_before=$(field_of_line eof "$RB")"
+        [ $GOT = 1 ] || break
+        RKILLS=$k
+        [ "$(field_of_line eof "$RB")" = 0 ] && RMID=$((RMID + 1))
+        RPID=$CURPID
+        k=$((k + 1))
+    done
+fi
+RS=""
+i=0
+while [ $i -lt 90 ]; do
+    RS=$(cat /dev/tl_soak 2>/dev/null)
+    case "$RS" in
+    *eof=1*) break ;;
+    esac
+    i=$((i + 1))
+    sleep 1
+done
+echo "RING_STATS $RS"
+RFRAMES=$(field_of_line frames_ok "$RS")
+RLOST="?"
+[ -n "$RFRAMES" ] && [ -n "$EXPECTED" ] && RLOST=$((EXPECTED - RFRAMES))
+echo "RING_SOAK kills=$RKILLS frames=$RFRAMES expected=$EXPECTED lost=$RLOST wakes_bell=$(field_of_line ring_wakes_bell "$RS") wakes_deadline=$(field_of_line ring_wakes_deadline "$RS")"
+RINGOK=1
+[ "$RKILLS" = "$RING_KILLS" ] || RINGOK=0
+[ "$RMID" = "$RING_KILLS" ] || RINGOK=0
+[ "$EXPECTED" = 11429 ] || RINGOK=0
+[ "$RFRAMES" = "$EXPECTED" ] || RINGOK=0
+[ "$RLOST" = 0 ] || RINGOK=0
+# the last decoder instance slept on tl_rx's doorbell and was woken by it (not only by deadlines): a
+# doorbell that never rang would still decode everything at the deadline wakes, so this is what shows it works
+WB=$(field_of_line ring_wakes_bell "$RS")
+[ -n "$WB" ] && [ "$WB" -gt 0 ] || { RINGOK=0; echo "RING_BAD no doorbell wake (wakes_bell=$WB)"; }
+for kv in $RS; do
+    k2=${kv%%=*}
+    v=${kv#*=}
+    case "$k2" in
+    err_* | seq_* | overruns | input_err)
+        [ "$v" = 0 ] || RINGOK=0
+        ;;
+    esac
+done
+case " $RS " in
+*" restarts_resumed=$RING_KILLS "*) ;;
+*) RINGOK=0 ;;
+esac
+case " $RS " in
+*" sync_discarded=17 "*) ;;
+*) RINGOK=0 ;;
+esac
+case " $RS " in
+*" overruns="*) ;;
+*) RINGOK=0 ;;
+esac
+case "$RS" in
+*eof=1*) ;;
+*) RINGOK=0 ;;
+esac
+echo "RING_RC=$((1 - RINGOK))"
+slay slm </dev/null >/dev/null 2>&1
+sleep 1
+slay -s KILL tl_gw </dev/null >/dev/null 2>&1
+slay -s KILL tl_rx </dev/null >/dev/null 2>&1
+# Ring mode input outage: tl_rx on a /dev path that does not exist retries (it is treated as a serial port that is not there
+# yet) and publishes input_err in the ring header; tl_gw -r must show it (input_err not 0, an alarm, eof=0).
+/data/var/app/tl_rx -o /tl_ring_bad -i /dev/ser_missing &
+XPID=$!
+sleep 1
+/data/var/app/tl_gw -n /dev/tl_ringbad -r /tl_ring_bad &
+sleep 3
+RBAD=$(cat /dev/tl_ringbad 2>/dev/null)
+echo "RING_BAD_INPUT_STATS $RBAD"
+case " $RBAD " in
+*" input_err=0 "* | *" alarms=0 "*) RINGOK=0 ;;
+*" input_err="*" eof=0 "*) ;;
+*) RINGOK=0 ;;
+esac
+P=$(field_of_line pid "$RBAD")
+[ -n "$P" ] && kill -9 "$P" 2>/dev/null
+kill -9 "$XPID" 2>/dev/null
+echo "RING_BAD_RC=$((1 - RINGOK))"
+# COM2 settings at boot, before any program opened it (scripts/qnx-vm.ps1, vm/definitions.tl: devc-ser8250 ... -E -F 2f8,3).
+# COM2 must be raw (-icanon -echo), without software (-isflow -osflow) or hardware (-ihflow) flow control and at 115200, so
+# the board's bytes are neither edited nor answered with XON/XOFF before tl_rx opens the port. COM1 (the console) must keep
+# the edited-mode start settings, seen as software flow control on (+isflow +osflow; icanon is no marker, the console shell
+# switches it off while it reads a line). COM2OK=1 only if all of that holds.
+#   stty -a (display all settings of the device on stdin; isflow = ixoff, osflow = ixon)
+#     com.qnx.doc.neutrino.utilities/topic/s/stty.md
+COM2OK=0
+if [ -e /dev/ser2 ]; then
+    C2=$(echo $(stty -a </dev/ser2 2>&1))
+    C1=$(echo $(stty -a </dev/ser1 2>&1))
+    echo COM2_STTY $C2
+    echo COM1_STTY $C1
+    case " $C2 " in
+    *" -icanon "*" -echo "*" -isflow -osflow -ihflow "*" baud=115200 "*)
+        case " $C1 " in
+        *" +isflow +osflow "*) COM2OK=1 ;;
+        esac
+        ;;
+    esac
+fi
+echo "COM2_RAW_RC=$((1 - COM2OK))"
+
+# Ring overrun: tl_rx replays the recording with -P 30000 into a ring of only
+# 256 bytes (-s 256, the smallest size tl_rx accepts). tl_rx writes about 300 bytes per 10 ms pacing tick, more than the whole
+# ring, so every tick's write drops bytes and counts an overrun whatever the consumer does (lib/tl_ring.c tl_ring_write).
+# tl_gw -r takes the overrun count at attach as its baseline and raises one alarm per poll that sees it grow
+# (src/tl_gw.c ring_thread), so it is started 1 s after tl_rx (ring formatted, replay still running). No new option or QNX
+# API: only tl_rx -o -i -s -P and tl_gw -n -r. Bounded: at most 30 polls of 1 s for eof=1, then both are killed by pid.
+# OVERRUN_RC=0 only if the line shows overruns > 0 and alarms >= 1.
+/data/var/app/tl_rx -o /tl_ring_ovr -i /data/var/app/board-2026-12-06-110s.bin -s 256 -P 30000 &
+OPID=$!
+sleep 1
+/data/var/app/tl_gw -n /dev/tl_ovr -r /tl_ring_ovr &
+OGPID=$!
+OVS=""
+i=0
+while [ $i -lt 30 ]; do
+    sleep 1
+    OVS=$(cat /dev/tl_ovr 2>/dev/null)
+    case "$OVS" in
+    *eof=1*) break ;;
+    esac
+    i=$((i + 1))
+done
+echo "OVERRUN_STATS $OVS"
+kill -9 "$OGPID" 2>/dev/null
+kill -9 "$OPID" 2>/dev/null
+OVOK=1
+OVN=$(field_of_line overruns "$OVS")
+OVA=$(field_of_line alarms "$OVS")
+[ -n "$OVN" ] && [ "$OVN" -gt 0 ] 2>/dev/null || OVOK=0
+[ -n "$OVA" ] && [ "$OVA" -ge 1 ] 2>/dev/null || OVOK=0
+echo "OVERRUN_RC=$((1 - OVOK))"
+
+if [ $SMOKE = 0 ] && [ $TLOK = 1 ] && [ $FAULTOK = 1 ] && [ $BADOK = 1 ] && [ $RESTARTOK = 1 ] && [ $SOAKOK = 10 ] && [ $RINGOK = 1 ] && [ $COM2OK = 1 ] && [ $OVOK = 1 ] && [ $SROK = 1 ]; then
+    echo SMOKE_RC=0
+else
+    echo SMOKE_RC=1
+fi

@@ -1,0 +1,346 @@
+# Supervisor cases: runs at the end of QNX boot in the gate's FOURTH boot, with ONE virtual CPU
+# (gate.ps1: qnx-vm.ps1 -ExtraQemu '-smp 1'). With one CPU a spinning process competes with everything else for the same
+# core, so the isolation case below means something; with two CPUs a spinner could not starve anything.
+# Marker: SUPERVISOR_RC=0 only if every case below passed. ksh syntax (QNX /bin/sh is ksh). Counts only, no timing figures.
+#   on (-p priority)   com.qnx.doc.neutrino.utilities/topic/o/on.md
+#   pidin              com.qnx.doc.neutrino.utilities/topic/p/pidin.md (info; -p pid|name; -F '%p' priority)
+#   slay               com.qnx.doc.neutrino.utilities/topic/s/slay.md (-s KILL; reads /dev/null so it never prompts)
+echo SUPERVISOR_BEGIN
+APP=/data/var/app
+CAP=$APP/board-2026-12-06-110s.bin
+CRIT=70
+SUPOK=1
+
+# One CPU: pidin info lists one line per processor.
+pidin info
+NCPU=$(pidin info | grep -c 'Processor[0-9][0-9]*:')
+echo "SUPERVISOR_CPUS=$NCPU"
+[ "$NCPU" = 1 ] || SUPOK=0
+
+# field <line> <key>: print the value of key= in a status line (empty if missing)
+field() {
+    for kv in $1; do
+        case "$kv" in
+        "$2"=*) echo "${kv#*=}"; return ;;
+        esac
+    done
+}
+
+# ---------------------------------------------------------------------------------------------------------------------------
+# ISOLATION: the critical path (tl_rx replaying the 11 430-frame recording into a 16 KiB ring with -P 6000, tl_gw -r decoding
+# it) runs at priority 70. The image's procnto runs with -P 11 (vm/definitions.tl): only 1..10 is unprivileged, every
+# priority from 11 up needs PROCMGR_AID_PRIORITY. tl_policy starts as root, puts its only thread on SCHED_SPORADIC (normal
+# 12, low 1), keeps PROCMGR_AID_PRIORITY only for the subrange 1..12 and locks it, and tries, still as root (root holds
+# every ability by default, so only the subrange and the lock can stop it), to raise itself to 70 and 200; then it switches
+# to uid 1000, denies and locks every other ability, tries the raises again, tries SCHED_FIFO at 12 (in the subrange: ok),
+# 13 and 63 (EPERM: above every driver, see ISO_DRIVERS), tries to signal tl_gw, and reads its policy and priority back
+# (TL_POLICY_SELFTEST).
+# Then it spins at 100 % CPU (-X burn) while sampling /dev/tl_iso; this shell (priority 10, below tl_policy's normal 12)
+# goes on polling once a second, which it can only do because the sporadic budget drops the spinner to priority 1. After 8
+# polls the spinner is killed (kill -9) in the middle of the stream. The ring is small (16 KiB, a small part of the
+# 194 310-byte replay), so a decoder starved for long would overrun it. tl_gw is started right after tl_rx has
+# created the ring (starting it first would count the missing ring as an input alarm).
+# Pass: procnto runs with -P 11 (ISO_PROCNTO); SELFTEST root_raise_crit=EPERM root_raise_200=EPERM raise_crit=EPERM
+# raise_200=EPERM fifo12=ok fifo13=EPERM fifo63=EPERM policy_after=sporadic prio_after=12 signal_gw=EPERM uid=1000;
+# devc-ser8250, devb-eide and io-sock hold the priority ability (not in ISO_NOPRIO); pulse63=EPERM; open_tl_wr=EACCES (the status name is
+# 0444); ISO_DRIVERS (the drivers' observed service-thread priorities) is printed as information; this shell runs below 12 and tl_rx and tl_gw at 70 (read back with pidin); the
+# status file showed burn=1 with samples > 0 before the kill; the stream had not ended at the kill (eof=0); the spinner is
+# gone after the kill; at eof the line equals the uninterrupted replay: frames_ok=11429, every err_*/seq_* 0, overruns=0,
+# alarms=0, eof=1.
+# prio_of <pid or name>: the numeric priority of the process's last thread (pidin -p ... -F '%p' prints e.g. "70r").
+prio_of() {
+    pidin -p "$1" -F '%p' 2>/dev/null | tail -1 | tr -cd '0-9'
+}
+# prio_tid <pid> <tid>: the priority of one thread (pidin format %b = thread id, %p = priority; pidin.md). tl_gw: tid 1 is
+# the resource manager thread (it takes each client's priority while it serves a message), tid 2 the decoder (started at -c),
+# tid 3 the guard (its own fixed SCHED_FIFO priority, tl_gw -G, default 71).
+prio_tid() {
+    pidin -p "$1" -F '%b %p' 2>/dev/null | grep -E "^ *$2 " | head -1 | sed 's/^ *[0-9]* *//' | tr -cd '0-9'
+}
+# procnto's own arguments must carry -P 11, else fifo63 would be allowed again (pidin.md: 'arguments' = -F "%a %A").
+PROCARGS=$(pidin -p 1 -F '%A' 2>/dev/null | tail -1)
+echo "ISO_PROCNTO $PROCARGS"
+case " $PROCARGS " in
+*" -P 11 "*) PROCOK=1 ;;
+*) PROCOK=0 ;;
+esac
+# The priority of one named thread of each driver the critical path depends on (pidin -F '%b %p': thread id and priority,
+# pidin.md): devc-ser8250 tid 1, devb-eide tid 2, io-sock tid 1. Which tid is the driver's own fixed-priority thread was
+# OBSERVED in a VM boot of this image (pidin, 2026-12-08: devc-ser8250 1 = 24r, devb-eide 2 and 4 = 21r, io-sock all 21r;
+# their other threads idle at 10 and take each client's priority while they serve it; they hold the priority ability,
+# so a request from the critical path is served at 70). This is an observation of the configured value on an idle
+# system, not a proof: a receive thread can still show the priority of its last client (seen in a gate run: pci-server
+# tid 1 at 10). So this line is INFORMATION only, not a pass condition; what the case requires is deterministic: procnto
+# -P 11 and the refused raises (fifo13, fifo63, 70, 200).
+DRVOK=1
+DRVLINE=""
+for dt in devc-ser8250:1 devb-eide:2 io-sock:1; do
+    d=${dt%:*}; t=${dt#*:}
+    m=$(prio_tid "$(pidin -p $d -F '%a' 2>/dev/null | tail -1 | tr -cd '0-9')" $t)
+    DRVLINE="$DRVLINE $d.$t=$m"
+    [ -n "$m" ] && [ "$m" -gt 12 ] || DRVOK=0
+done
+echo "ISO_DRIVERS service_thread_prio:$DRVLINE"
+# Who holds the priority ability (pidin abilities: one 'name flags' entry per ability, flags R = root domain allowed,
+# N = non-root domain allowed, L = locked; pidin.md 'abilities', abilities_reference.md). A non-root process WITHOUT 'N'
+# cannot be boosted by priority inheritance above the unprivileged maximum, i.e. above 10 under -P 11
+# (com.qnx.doc.neutrino.sys_arch/topic/ipc_Priority_inheritance_messages.md): a request from the critical path (70) is
+# then served at 10, below tl_policy's 12. ISO_ABIL shows the named services; ISO_NOPRIO lists every non-root process
+# without 'N'; devc-ser8250, devb-eide and io-sock must not be among them (checked below; tl_rx and tl_gw run as root).
+prio_flags() {
+    pidin -p "$1" abilities 2>/dev/null | tr -s ' \n' ' ' | sed -n 's/.* priority \([A-Z-]*\).*/\1/p'
+}
+ABLINE=""
+for d in devc-ser8250 devb-eide io-sock pci-server pipe slogger2 random; do
+    p=$(pidin -p $d -F '%a' 2>/dev/null | tail -1 | tr -cd '0-9')
+    u=$(pidin -p "$p" -F '%U' 2>/dev/null | tail -1 | tr -cd '0-9')
+    ABLINE="$ABLINE $d:uid=$u:priority=$(prio_flags "$p")"
+done
+echo "ISO_ABIL$ABLINE"
+on -p $CRIT $APP/tl_rx -o /tl_ring_iso -i $CAP -s 16384 -P 6000 &
+sleep 1
+on -p $CRIT $APP/tl_gw -n /dev/tl_iso -r /tl_ring_iso &
+GWPID=""
+i=0
+while [ $i -lt 20 ] && [ -z "$GWPID" ]; do
+    sleep 1
+    GWPID=$(field "$(cat /dev/tl_iso 2>/dev/null)" pid)
+    i=$((i + 1))
+done
+GWPRIO=$(prio_tid "$GWPID" 2)
+GWGUARD=$(prio_tid "$GWPID" 3)
+RXPRIO=$(prio_of tl_rx)
+SHPRIO=$(prio_of $$)
+echo "ISO_PRIO tl_gw=$GWPRIO tl_gw_guard=$GWGUARD tl_rx=$RXPRIO shell=$SHPRIO"
+# (after tl_rx and tl_gw started, so the critical processes are in the list it scans)
+NOPRIO=""
+for p in $(pidin -F '%a' 2>/dev/null | tr -cd '0-9\n' | sort -u); do
+    u=$(pidin -p "$p" -F '%U' 2>/dev/null | tail -1 | tr -cd '0-9')
+    [ -n "$u" ] && [ "$u" != 0 ] || continue
+    case "$(prio_flags "$p")" in
+    *N*) ;;
+    *) NOPRIO="$NOPRIO $(pidin -p "$p" -F '%n' 2>/dev/null | tail -1 | sed 's/.*\///' | tr -d ' '):uid=$u" ;;
+    esac
+done
+echo "ISO_NOPRIO$NOPRIO"
+NOPRIOOK=1
+# The services the critical path talks to (the serial driver, the disk and network stacks) must not be in it: a request
+# from tl_gw or tl_rx to one of them would be served at 10, below the policy. (tl_rx and tl_gw run as root, so they are
+# not listed at all.)
+case " $NOPRIO " in
+*" devc-ser8250:"* | *" devb-eide:"* | *" io-sock:"*) NOPRIOOK=0; echo "ISO_BAD critical-path service without the priority ability" ;;
+esac
+: > /dev/shmem/tl_policy_iso.txt
+chmod 666 /dev/shmem/tl_policy_iso.txt
+$APP/tl_policy -p /dev/tl_iso -o /dev/shmem/tl_policy_iso.txt -X burn -B 30 -c $CRIT -G "$GWPID" > /dev/shmem/tl_policy_iso.log 2>&1 &
+POLPID=$!
+TICKS=0
+BURNSEEN=0
+while [ $TICKS -lt 8 ]; do
+    sleep 1
+    TICKS=$((TICKS + 1))
+    ST=$(cat /dev/shmem/tl_policy_iso.txt 2>/dev/null)
+    L=$(cat /dev/tl_iso 2>/dev/null)
+    echo "ISO_TICK n=$TICKS frames=$(field "$L" frames_ok) overruns=$(field "$L" overruns) alarms=$(field "$L" alarms) policy: $ST"
+    case " $ST " in
+    *" burn=1 "*) BURNSEEN=1 ;;
+    esac
+done
+PSAMPLES=$(field "$(cat /dev/shmem/tl_policy_iso.txt 2>/dev/null)" samples)
+KILLEOF=$(field "$(cat /dev/tl_iso 2>/dev/null)" eof)
+kill -9 $POLPID
+sleep 1
+if kill -0 $POLPID 2>/dev/null; then POLGONE=0; else POLGONE=1; fi
+echo "ISO_KILL policy_pid=$POLPID gone=$POLGONE samples_before_kill=$PSAMPLES burn_seen=$BURNSEEN eof_at_kill=$KILLEOF"
+ISO=""
+i=0
+while [ $i -lt 60 ]; do
+    ISO=$(cat /dev/tl_iso 2>/dev/null)
+    case "$ISO" in
+    *eof=1*) break ;;
+    esac
+    i=$((i + 1))
+    sleep 1
+done
+SELF=$(grep TL_POLICY_SELFTEST /dev/shmem/tl_policy_iso.log)
+echo "ISO_SELFTEST $SELF"
+MEMCAP=$(grep "^TL_MEMCAP " /dev/shmem/tl_policy_iso.log)
+echo "ISO_MEMCAP $MEMCAP"
+grep -v -e TL_POLICY_SELFTEST -e "^TL_MEMCAP " /dev/shmem/tl_policy_iso.log | sed 's/^/ISO_POLICY_OUT /'
+echo "ISO_STATS $ISO"
+ISOOK=1
+# (one list per line: mkqnximage's preprocessor turns a backslash-newline in this script into '\@')
+WANT1="root_raise_crit=EPERM root_raise_200=EPERM raise_crit=EPERM raise_200=EPERM fifo12=ok fifo13=EPERM fifo63=EPERM"
+WANT2="pulse63=EPERM open_tl_wr=EACCES policy_after=sporadic prio_after=12 signal_gw=EPERM uid=1000"
+for want in $WANT1 $WANT2; do
+    case " $SELF " in
+    *" $want "*) ;;
+    *) ISOOK=0; echo "ISO_MISSING $want" ;;
+    esac
+done
+# memory cap (tl_policy -M, default 64 MiB address space, 32 MiB data): over-cap allocations fail, no raise
+for want in as_mib=64 data_mib=32 alloc_under=ok alloc_over_as=ENOMEM alloc_over_data=ENOMEM raise_hard=EPERM; do
+    case " $MEMCAP " in
+    *" $want "*) ;;
+    *) ISOOK=0; echo "ISO_MISSING $want" ;;
+    esac
+done
+[ $POLGONE = 1 ] || ISOOK=0
+[ $PROCOK = 1 ] || { ISOOK=0; echo "ISO_PROCNTO_NO_P11"; }
+[ $DRVOK = 1 ] || echo "ISO_INFO a driver thread showed a priority not above 12 at the sample (information only)"
+[ $NOPRIOOK = 1 ] || { ISOOK=0; echo "ISO_CRIT_WITHOUT_PRIORITY_ABILITY"; }
+[ "$KILLEOF" = 0 ] || { ISOOK=0; echo "ISO_KILL_NOT_MIDSTREAM"; }
+[ "$GWPRIO" = $CRIT ] && [ "$RXPRIO" = $CRIT ] && [ "$GWGUARD" = 71 ] || { ISOOK=0; echo "ISO_CRIT_PRIO_WRONG"; }
+[ -n "$SHPRIO" ] && [ "$SHPRIO" -lt 12 ] || { ISOOK=0; echo "ISO_SHELL_PRIO_NOT_BELOW_12"; }
+[ $BURNSEEN = 1 ] || ISOOK=0
+[ "${PSAMPLES:-0}" -gt 0 ] 2>/dev/null || ISOOK=0
+for want in frames_ok=11429 overruns=0 alarms=0 eof=1; do
+    case " $ISO " in
+    *" $want "*) ;;
+    *) ISOOK=0; echo "ISO_MISSING $want" ;;
+    esac
+done
+for kv in $ISO; do
+    case "$kv" in
+    err_*=* | seq_*=*) [ "${kv#*=}" = 0 ] || { ISOOK=0; echo "ISO_NONZERO $kv"; } ;;
+    esac
+done
+echo "ISOLATION_RC=$((1 - ISOOK))"
+[ $ISOOK = 1 ] || SUPOK=0
+kill -9 $GWPID 2>/dev/null
+slay -s KILL tl_rx </dev/null >/dev/null 2>&1
+
+# ---------------------------------------------------------------------------------------------------------------------------
+# HEALTH: tl_rx replays tests/data/degrade.bin (scripts/make-degrade-capture.py: 6000 frames, a noise burst of 30 CRC-broken
+# frames in the middle) with -P 8000; tl_policy (no burn) samples every 500 ms. The score uses only the gateway's counters
+# (lib/tl_health.h). Pass: tl_policy's first level is OK, it reaches DEGRADED (the burst) at least once, never CRITICAL,
+# its last printed level is OK and its last status says health=OK; the line shows frames_ok=5970 err_crc=30 seq_lost=30
+# eof=1. (Level changes have hysteresis, so the usual sequence is exactly "OK DEGRADED OK"; the check does not depend on it.)
+on -p $CRIT $APP/tl_rx -o /tl_ring_h -i $APP/degrade.bin -s 65536 -P 8000 &
+sleep 1
+on -p $CRIT $APP/tl_gw -n /dev/tl_h -r /tl_ring_h &
+sleep 1
+: > /dev/shmem/tl_policy_h.txt
+chmod 666 /dev/shmem/tl_policy_h.txt
+$APP/tl_policy -p /dev/tl_h -o /dev/shmem/tl_policy_h.txt -c $CRIT > /dev/shmem/tl_policy_h.log 2>&1 &
+HPOL=$!
+HL=""
+i=0
+while [ $i -lt 40 ]; do
+    HL=$(cat /dev/tl_h 2>/dev/null)
+    case "$HL" in
+    *eof=1*) break ;;
+    esac
+    i=$((i + 1))
+    sleep 1
+done
+sleep 2
+HST=$(cat /dev/shmem/tl_policy_h.txt 2>/dev/null)
+kill -9 $HPOL 2>/dev/null
+sed 's/^/HEALTH_POLICY_OUT /' /dev/shmem/tl_policy_h.log
+echo "HEALTH_STATUS $HST"
+echo "HEALTH_STATS $HL"
+SEQ=$(grep '^TL_POLICY health=' /dev/shmem/tl_policy_h.log | sed 's/^TL_POLICY health=\([A-Z]*\).*/\1/' | tr '\n' ' ')
+echo "HEALTH_SEQUENCE $SEQ"
+HOK=1
+case "$SEQ" in
+"OK "*"DEGRADED "*"OK ") ;;
+*) HOK=0; echo "HEALTH_SEQUENCE_UNEXPECTED" ;;
+esac
+case " $SEQ " in
+*" CRITICAL "*) HOK=0; echo "HEALTH_WENT_CRITICAL" ;;
+esac
+case " $HST " in
+*" health=OK "*) ;;
+*) HOK=0 ;;
+esac
+for want in frames_ok=5970 err_crc=30 seq_lost=30 eof=1; do
+    case " $HL " in
+    *" $want "*) ;;
+    *) HOK=0; echo "HEALTH_MISSING $want" ;;
+    esac
+done
+echo "HEALTH_RC=$((1 - HOK))"
+[ $HOK = 1 ] || SUPOK=0
+slay -s KILL tl_gw </dev/null >/dev/null 2>&1
+slay -s KILL tl_rx </dev/null >/dev/null 2>&1
+
+# ---------------------------------------------------------------------------------------------------------------------------
+# MODEL: tl_fakenode replays tests/data/model-demo-ticks.bin (scripts/model/make_demo.py: one held-out
+# degrade_stall scenario of 500 ms ticks: mild CRC errors and a thinning frame rate, then the node goes SILENT) into a FIFO,
+# each tick's frames spread over the tick as the board sends them; tl_rx reads the FIFO into the ring (a FIFO is not a tty,
+# so it is read like a file: blocking reads, end of input when the writer closes), tl_gw -r decodes it with the default
+# 2 s input-stall check, tl_policy samples /dev/tl_m every 500 ms and runs the model.
+# A failure is a silence only (a sample with no frame, or the input stall; CRITICAL health is not one: lib/tl_track.h).
+# Pass: the first outcome tl_policy grades is a silence onset with warned=1 (a model warning came in the 6 samples before
+# the node went silent) and no false warning came before it. This checks that the QNX build reproduces the host replay of
+# this one scenario; how often the model is right is docs/model-eval.md (all held-out scenarios), not this case.
+MOK=1
+FIFO=/data/var/tl_model.fifo
+rm -f $FIFO
+if ! mkfifo $FIFO 2>/dev/null; then
+    FIFO=/tmp/tl_model.fifo
+    rm -f $FIFO
+    mkfifo $FIFO || MOK=0
+fi
+echo "MODEL_FIFO $FIFO"
+if [ $MOK = 1 ]; then
+on -p $CRIT $APP/tl_rx -o /tl_ring_m -i $FIFO -s 65536 &
+sleep 1
+on -p $CRIT $APP/tl_fakenode -o $FIFO -t $APP/model-demo-ticks.bin > /dev/shmem/tl_fakenode_m.log 2>&1 &
+FNPID=$!
+sleep 1
+on -p $CRIT $APP/tl_gw -n /dev/tl_m -r /tl_ring_m &
+# tl_policy starts once frames flow, so its first samples are not the start-up quiet (that would grade as a silence)
+i=0
+while [ $i -lt 20 ]; do
+    case "$(cat /dev/tl_m 2>/dev/null)" in
+    "frames_ok=0 "*|"") ;;
+    *) break ;;
+    esac
+    i=$((i + 1))
+    sleep 1
+done
+: > /dev/shmem/tl_policy_m.txt
+chmod 666 /dev/shmem/tl_policy_m.txt
+$APP/tl_policy -p /dev/tl_m -o /dev/shmem/tl_policy_m.txt -c $CRIT > /dev/shmem/tl_policy_m.log 2>&1 &
+MPOL=$!
+i=0
+while [ $i -lt 100 ]; do
+    grep -q -e 'TL_FAKENODE.*done' -e '^tl_fakenode:' /dev/shmem/tl_fakenode_m.log 2>/dev/null && break
+    i=$((i + 1))
+    sleep 1
+done
+sleep 3
+MST=$(cat /dev/shmem/tl_policy_m.txt 2>/dev/null)
+ML=$(cat /dev/tl_m 2>/dev/null)
+kill -9 $MPOL 2>/dev/null
+kill -9 $FNPID 2>/dev/null
+slay -s KILL tl_fakenode </dev/null >/dev/null 2>&1
+sed 's/^/MODEL_FAKENODE /' /dev/shmem/tl_fakenode_m.log
+grep '^TL_MODEL ' /dev/shmem/tl_policy_m.log | sed 's/^/MODEL_EVENT /'
+grep '^TL_POLICY health=' /dev/shmem/tl_policy_m.log | sed 's/^/MODEL_HEALTH /'
+echo "MODEL_STATUS $MST"
+echo "MODEL_STATS $ML"
+FIRST=$(grep -E '^TL_MODEL (onset|false_warning)' /dev/shmem/tl_policy_m.log | head -1)
+echo "MODEL_FIRST_OUTCOME $FIRST"
+case "$FIRST" in
+"TL_MODEL onset warned=1 "*) ;;
+*) MOK=0 ;;
+esac
+echo "MODEL_RC=$((1 - MOK))"
+[ $MOK = 1 ] || SUPOK=0
+slay -s KILL tl_gw </dev/null >/dev/null 2>&1
+slay -s KILL tl_rx </dev/null >/dev/null 2>&1
+rm -f $FIFO
+else
+    echo "MODEL_NO_FIFO"
+    echo "MODEL_RC=1"
+    SUPOK=0
+fi
+
+if [ $SUPOK = 1 ]; then
+    echo SUPERVISOR_RC=0
+else
+    echo SUPERVISOR_RC=1
+fi

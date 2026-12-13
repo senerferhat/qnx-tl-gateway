@@ -1,0 +1,7 @@
+#!/bin/sh
+# tl_copilot evaluation (not part of the gate). Run by
+#   ./scripts/copilot-vm.ps1 -Smoke -PostStart vm/post_start.copilot-eval -Marker EVAL_RC=0 -End EVAL_END -TimeoutSec 7000   (a limit, not a measurement)
+# The body is vm/copilot/eval.sh (copied verbatim, see vm/post_start.copilot). Priority 60 via on -p.
+echo "EVAL_BEGIN"
+on -p 60 sh /data/var/app/copilot/eval.sh
+echo "EVAL_END"

@@ -1,0 +1,128 @@
+# Full gate review-gate1, 2026-12-08, on bb915e9 (an earlier development branch; the README/runbook/vm-shot.ps1 edits were uncommitted documents and scripts, not used by the boots). Result: GATE PASSED. Lines copied unchanged; lines with timing figures removed (licence decision: counts only).
+# Part 1: what the gate log keeps of the smoke and supervisor boots (the last 15 console lines of each) and the gate's own lines.
+== required files
+== qcc cross build
+== host test test_tl_cmd.c
+guard golden sequence: D0..D4 written, each after a lone 0x00
+ack by cmd_seq: matched 1 of 4 acks among 5 sensor frames and line damage
+reboot retry: resent cmd_seq 5, duplicate counted as done once; boot-first completes it; pin-only does not
+reboot rule rechecked: blind refused, 2 resends cancelled, encode failure frees the guard
+== host test test_tl_health.c
+== host test test_tl_model.c
+== host test test_tl_monitor.c
+== host test test_tl_proto.c
+== host test test_tl_ring.c
+kill/resume: kills=4662 resumes=4661 frames_ok=11429 seq_lost=0
+producer restart: ring=4096 restarts=19 stored=60000 dropped=0
+producer restart: ring=256 restarts=21 stored=12166 dropped=47834
+producer exclusive: race winner=11 loser told 11, eof refused
+== host test test_tl_view.c
+qnx-tl-gateway dashboard (counts only)
+LINK    frames=11429 lost=3 unexpected=0 errors=3 alarms=4
+HEALTH  level=DEGRADED score=61 level_changes=3 samples=130
+MODEL   p_permille=912 warnings=4 onsets=1 onsets_warned=1 false_warnings=2
+GUARD   on proposals=10050 accepted=13 rejected=10037 written=13 frames=15 write_err=0
+== host test test_version.c
+== gcc -fanalyzer (lib)
+== QNX VM smoke
+== mkqnximage (<VM_DIR>)
+RING_BAD_INPUT_STATS frames_ok=0 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=-1 last_seq=-1 sync_discarded=0 alarms=1 sender_restarts=0 reset_cause=- prev_fault=- overruns=0 restarts_resumed=0 pid=1908756 input_err=2 eof=0 input_stall=0 guard=off proposals=0 accepted=0 cmd_written=0 frames_written=0 write_err=0 acked=0 ack_not_applied=0 acks_stale=0 retries=0 node_unresponsive=0 reboots_seen=0 reboots_cancelled=0 acks_dropped=0 input_alive=1 rej_opcode=0 rej_arg=0 rej_rate=0 rej_safe_rate=0 rej_reboot_talking=0 rej_reboot_alarm=0 rej_reboot_rate=0 rej_busy=0 rej_queue_full=0 rej_no_downlink=0 rej_reboot_blind=0 devctl_bad=0 node_mode=-1 node_period_ms=-1 node_rx_bad=-1 last_verdict=- rx_restarts=0
+RING_BAD_RC=0
+COM2_RAW_RC=0
+tl_rx: eof write_pos=123925 overruns=1222 overrun_bytes=70385
+OVERRUN_STATS frames_ok=6801 err_crc=35 err_cobs=435 err_short=14 err_oversize=0 err_version=0 err_length=0 seq_lost=4628 seq_unexpected=0 first_seq=52152 last_seq=63580 sync_discarded=17 alarms=997 sender_restarts=0 reset_cause=- prev_fault=- overruns=1222 restarts_resumed=0 pid=1978388 input_err=0 eof=1 input_stall=0 guard=off proposals=0 accepted=0 cmd_written=0 frames_written=0 write_err=0 acked=0 ack_not_applied=0 acks_stale=0 retries=0 node_unresponsive=0 reboots_seen=0 reboots_cancelled=0 acks_dropped=0 input_alive=1 rej_opcode=0 rej_arg=0 rej_rate=0 rej_safe_rate=0 rej_reboot_talking=0 rej_reboot_alarm=0 rej_reboot_rate=0 rej_busy=0 rej_queue_full=0 rej_no_downlink=0 rej_reboot_blind=0 devctl_bad=0 node_mode=-1 node_period_ms=-1 node_rx_bad=-1 last_verdict=- rx_restarts=0
+OVERRUN_RC=0
+SMOKE_RC=0
+VM SMOKE PASSED (marker 'SMOKE_RC=0')
+== QNX VM supervisor (1 vCPU)
+== mkqnximage (<VM_DIR>)
+MODEL_EVENT TL_MODEL warn p_permille=1000 sample=114 frames_ok=5235 err_total=10 seq_lost=12 alarms=13 input_stall=0 health=OK score=100
+MODEL_HEALTH TL_POLICY health=OK score=100 sample=1 frames=106
+MODEL_HEALTH TL_POLICY health=DEGRADED score=76 sample=60 frames=3126
+MODEL_HEALTH TL_POLICY health=CRITICAL score=42 sample=64 frames=3300
+MODEL_HEALTH TL_POLICY health=DEGRADED score=60 sample=80 frames=3506
+MODEL_HEALTH TL_POLICY health=OK score=90 sample=83 frames=3666
+MODEL_STATUS policy_pid=1605654 samples=119 health=OK score=100 level_changes=5 read_errors=0 burn=0 model_p=1000 model_warnings=2 model_onsets=1 model_onsets_warned=1 model_false=0 prop_sent=0 prop_queued=0 prop_eagain=0 prop_err=0 prop_reopens=0
+MODEL_STATS frames_ok=5235 err_crc=10 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=12 seq_unexpected=0 first_seq=1 last_seq=5247 sync_discarded=1 alarms=13 sender_restarts=0 reset_cause=- prev_fault=- overruns=0 restarts_resumed=0 pid=1581077 input_err=0 eof=1 input_stall=0 guard=off proposals=0 accepted=0 cmd_written=0 frames_written=0 write_err=0 acked=0 ack_not_applied=0 acks_stale=0 retries=0 node_unresponsive=0 reboots_seen=0 reboots_cancelled=0 acks_dropped=0 input_alive=1 rej_opcode=0 rej_arg=0 rej_rate=0 rej_safe_rate=0 rej_reboot_talking=0 rej_reboot_alarm=0 rej_reboot_rate=0 rej_busy=0 rej_queue_full=0 rej_no_downlink=0 rej_reboot_blind=0 devctl_bad=0 node_mode=-1 node_period_ms=-1 node_rx_bad=-1 last_verdict=- rx_restarts=0
+MODEL_FIRST_OUTCOME TL_MODEL onset warned=1 lead_frames=133 sample=65 frames_ok=3300 err_total=10 seq_lost=12 alarms=12 input_stall=0 health=CRITICAL
+MODEL_RC=0
+SUPERVISOR_RC=0
+VM SMOKE PASSED (marker 'SUPERVISOR_RC=0')
+== QNX VM guard
+== mkqnximage (<VM_DIR>)
+VM SMOKE PASSED (marker 'GUARD_ALL_RC=0')
+== secrets + employer-separation scan
+scan clean
+GATE PASSED
+# Part 2: the full guard boot console (vm/post_start.guard), case lines only.
+GUARD_BEGIN
+GUARD_FAKENODE TL_FAKENODE cmd cmd_seq=10622 op=ping arg=0 status=0 mode=0 period_ms=10
+GUARD_FAKENODE TL_FAKENODE cmd cmd_seq=10623 op=safe_mode arg=1 status=0 mode=1 period_ms=1000
+GUARD_FAKENODE TL_FAKENODE cmd cmd_seq=10624 op=set_period arg=50 status=0 mode=1 period_ms=1000
+GUARD_FAKENODE TL_FAKENODE cmd cmd_seq=10625 op=safe_mode arg=0 status=0 mode=0 period_ms=50
+GUARD_FAKENODE TL_FAKENODE hung after_sensors=808
+GUARD_FAKENODE TL_FAKENODE ack_lost cmd_seq=10626 op=reboot
+GUARD_FAKENODE TL_FAKENODE cmd cmd_seq=10626 op=reboot arg=45063 status=0 mode=0 period_ms=50
+GUARD_FAKENODE TL_FAKENODE cmd cmd_seq=10626 op=reboot arg=45063 status=3 mode=0 period_ms=10
+GUARD_FAKENODE TL_FAKENODE live done sensors=4148 acks=5 cmds=6 reboots=1 rx_bad=0 mode=0 period_ms=10 interleaved=5 idle_zeros=6 ack_lost=1
+GUARD_POLICY TL_POLICY_SELFTEST policy_set=sporadic prio=12 low=1 root_reallow_rc=0 root_raise_crit=EPERM root_raise_200=EPERM uid=1000 raise_crit=EPERM raise_200=EPERM fifo63=ok prio_after=12 policy_after=sporadic signal_gw=skipped crit=70 open_downlink=EACCES propose=open propose_ro=EBADF
+GUARD_POLICY TL_POLICY propose op=ping arg=0 rc=ok
+GUARD_POLICY TL_POLICY propose op=safe_mode arg=1 rc=ok
+GUARD_POLICY TL_POLICY propose op=set_period arg=50 rc=ok
+GUARD_POLICY TL_POLICY propose op=safe_mode arg=0 rc=ok
+GUARD_POLICY TL_POLICY propose op=safe_mode arg=1 rc=ok
+GUARD_POLICY TL_POLICY propose op=reboot arg=45063 rc=ok
+GUARD_GW tl_gw: guard: downlink /data/var/guard/g.down open
+GUARD_GW tl_gw: guard proposal op=ping arg=0 verdict=accept (sent)
+GUARD_GW tl_gw: guard proposal op=safe_mode arg=1 verdict=accept (sent)
+GUARD_GW tl_gw: guard proposal op=set_period arg=50 verdict=accept (sent)
+GUARD_GW tl_gw: guard proposal op=safe_mode arg=0 verdict=accept (sent)
+GUARD_GW tl_gw: guard proposal op=safe_mode arg=1 verdict=rej_safe_rate
+GUARD_GW tl_gw: guard proposal op=reboot arg=45063 verdict=accept (sent)
+GUARD_STATUS policy_pid=397334 samples=103 health=OK score=100 level_changes=5 read_errors=0 burn=0 model_p=289 model_warnings=2 model_onsets=1 model_onsets_warned=0 model_false=1 prop_sent=6 prop_queued=6 prop_eagain=0 prop_err=0 prop_reopens=0
+GUARD_STATS frames_ok=4157 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=0 last_seq=3342 sync_discarded=1 alarms=3 sender_restarts=2 reset_cause=software prev_fault=0 overruns=0 restarts_resumed=0 pid=356373 input_err=0 eof=1 input_stall=0 guard=on proposals=6 accepted=5 cmd_written=5 frames_written=6 write_err=0 acked=4 ack_not_applied=0 acks_stale=1 retries=1 node_unresponsive=0 reboots_seen=1 reboots_cancelled=0 acks_dropped=0 input_alive=1 rej_opcode=0 rej_arg=0 rej_rate=0 rej_safe_rate=1 rej_reboot_talking=0 rej_reboot_alarm=0 rej_reboot_rate=0 rej_busy=0 rej_queue_full=0 rej_no_downlink=0 rej_reboot_blind=0 devctl_bad=0 node_mode=-1 node_period_ms=-1 node_rx_bad=-1 last_verdict=reboot:accept rx_restarts=0
+DASH qnx-tl-gateway dashboard (counts only)
+DASH LINK    frames=4157 lost=0 unexpected=0 errors=0 alarms=3
+DASH         input_err=0 input_stall=0 eof=1 sender_restarts=2 reset_cause=software
+DASH         gw_pid=356373 gw_restarts_resumed=0 rx_restarts=0 ring_overruns=0
+DASH HEALTH  level=OK score=100 level_changes=5 samples=103
+DASH MODEL   p_permille=289 warnings=2 onsets=1 onsets_warned=0 false_warnings=1
+DASH         policy proposals_sent=6 queue_full=0
+DASH GUARD   on proposals=6 accepted=5 rejected=1 written=5 frames=6 write_err=0
+DASH         acked=4 not_applied=0 retries=1 node_unresponsive=0 reboots_seen=1
+DASH         last_verdict=reboot:accept node_mode=-1 node_period_ms=-1
+DASH         rejected: rej_safe_rate=1
+DASH_FRAMES_LINE=4157
+GUARD_OTHER_GROUP TL_POLICY_SELFTEST policy_set=sporadic prio=12 low=1 root_reallow_rc=0 root_raise_crit=EPERM root_raise_200=EPERM uid=1001 raise_crit=EPERM raise_200=EPERM fifo63=ok prio_after=12 policy_after=sporadic signal_gw=skipped crit=70 open_downlink=skipped propose=EACCES propose_ro=EBADF
+GUARD_RC=0
+FLOOD_POLICY TL_POLICY flood sample=47 queued=200 eagain=0
+FLOOD_POLICY TL_POLICY flood sample=48 queued=200 eagain=0
+FLOOD_POLICY TL_POLICY flood sample=49 queued=200 eagain=0
+FLOOD_BAD_POLICY TL_POLICY propose op=set_period arg=1 rc=ok
+FLOOD_BAD_POLICY TL_POLICY propose op=unknown arg=0 rc=ok
+FLOOD_BAD_POLICY TL_POLICY propose op=safe_mode arg=2 rc=ok
+FLOOD_BAD_POLICY TL_POLICY propose op=reboot arg=45062 rc=ok
+FLOOD_BAD_POLICY TL_POLICY propose op=reboot arg=45063 rc=ok
+FLOOD_FAKENODE TL_FAKENODE live done sensors=2739 acks=13 cmds=13 reboots=0 rx_bad=0 mode=0 period_ms=10 interleaved=13 idle_zeros=13 ack_lost=0
+FLOOD_STATUS policy_pid=2043926 samples=50 health=OK score=100 level_changes=1 read_errors=0 burn=0 model_p=289 model_warnings=0 model_onsets=0 model_onsets_warned=0 model_false=0 prop_sent=10000 prop_queued=10000 prop_eagain=0 prop_err=0 prop_reopens=0
+FLOOD_STATS frames_ok=2754 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=0 last_seq=2753 sync_discarded=1 alarms=1 sender_restarts=1 reset_cause=pin prev_fault=0 overruns=0 restarts_resumed=0 pid=2019349 input_err=0 eof=1 input_stall=0 guard=on proposals=10050 accepted=13 cmd_written=13 frames_written=13 write_err=0 acked=13 ack_not_applied=0 acks_stale=0 retries=0 node_unresponsive=0 reboots_seen=0 reboots_cancelled=0 acks_dropped=0 input_alive=1 rej_opcode=2010 rej_arg=4080 rej_rate=3614 rej_safe_rate=0 rej_reboot_talking=10 rej_reboot_alarm=0 rej_reboot_rate=0 rej_busy=323 rej_queue_full=0 rej_no_downlink=0 rej_reboot_blind=0 devctl_bad=0 node_mode=0 node_period_ms=10 node_rx_bad=0 last_verdict=unknown:rej_opcode rx_restarts=0
+FLOOD_RC=0
+UNRESP_GW tl_gw: guard: downlink /data/var/guard/u.down open
+UNRESP_GW tl_gw: guard proposal op=ping arg=0 verdict=accept (sent)
+UNRESP_GW tl_gw: guard: node_unresponsive (cmd_seq 33220: no ack after 3 sends)
+UNRESP_GW tl_gw: guard proposal op=safe_mode arg=1 verdict=accept (sent)
+UNRESP_GW tl_gw: guard: node_unresponsive (cmd_seq 33221: no ack after 3 sends)
+UNRESP_STATS frames_ok=1093 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=0 last_seq=1092 sync_discarded=1 alarms=3 sender_restarts=1 reset_cause=pin prev_fault=0 overruns=0 restarts_resumed=0 pid=2854933 input_err=0 eof=1 input_stall=0 guard=on proposals=2 accepted=2 cmd_written=2 frames_written=6 write_err=0 acked=0 ack_not_applied=0 acks_stale=0 retries=4 node_unresponsive=2 reboots_seen=0 reboots_cancelled=0 acks_dropped=0 input_alive=1 rej_opcode=0 rej_arg=0 rej_rate=0 rej_safe_rate=0 rej_reboot_talking=0 rej_reboot_alarm=0 rej_reboot_rate=0 rej_busy=0 rej_queue_full=0 rej_no_downlink=0 rej_reboot_blind=0 devctl_bad=0 node_mode=-1 node_period_ms=-1 node_rx_bad=-1 last_verdict=safe_mode:accept rx_restarts=0
+UNRESP_FAKENODE TL_FAKENODE live done sensors=1091 acks=0 cmds=6 reboots=0 rx_bad=0 mode=0 period_ms=10 interleaved=0 idle_zeros=6 ack_lost=0
+UNRESP_RC=0
+HANG_BEFORE rx_pid=3260439 frames_ok=2356 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=52152 last_seq=54507 sync_discarded=17 alarms=0 sender_restarts=0 reset_cause=- prev_fault=- overruns=0 restarts_resumed=0 pid=3264534 input_err=0 eof=0 input_stall=0 guard=off proposals=0 accepted=0 cmd_written=0 frames_written=0 write_err=0 acked=0 ack_not_applied=0 acks_stale=0 retries=0 node_unresponsive=0 reboots_seen=0 reboots_cancelled=0 acks_dropped=0 input_alive=1 rej_opcode=0 rej_arg=0 rej_rate=0 rej_safe_rate=0 rej_reboot_talking=0 rej_reboot_alarm=0 rej_reboot_rate=0 rej_busy=0 rej_queue_full=0 rej_no_downlink=0 rej_reboot_blind=0 devctl_bad=0 node_mode=-1 node_period_ms=-1 node_rx_bad=-1 last_verdict=- rx_restarts=0
+tl_gw: ring /tl_ring_hb: producer not beating
+tl_gw: ring /tl_ring_hb: producer beating again
+HANG_RESTART old=3260439 new=3485719 stall_seen=1 blind_seen=1
+HANG_RX tl_rx: start pid=3260439 ring=/tl_ring_hb taken=0 producer_restarts=0 consumed=0 heartbeat=1
+HANG_RX tl_rx: start pid=3485719 ring=/tl_ring_hb taken=1 producer_restarts=1 consumed=41487 heartbeat=1
+HANG_RX tl_rx: eof write_pos=194310 overruns=0 overrun_bytes=0
+HANG_PLMS_HEARTBEAT_LOG_LINES 0
+HANG_STATS starts=2 rx_pid=3485719 gw_pid_before=3264534 frames_ok=11429 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=52152 last_seq=63580 sync_discarded=17 alarms=1 sender_restarts=0 reset_cause=- prev_fault=- overruns=0 restarts_resumed=0 pid=3264534 input_err=0 eof=1 input_stall=0 guard=off proposals=0 accepted=0 cmd_written=0 frames_written=0 write_err=0 acked=0 ack_not_applied=0 acks_stale=0 retries=0 node_unresponsive=0 reboots_seen=0 reboots_cancelled=0 acks_dropped=0 input_alive=1 rej_opcode=0 rej_arg=0 rej_rate=0 rej_safe_rate=0 rej_reboot_talking=0 rej_reboot_alarm=0 rej_reboot_rate=0 rej_busy=0 rej_queue_full=0 rej_no_downlink=0 rej_reboot_blind=0 devctl_bad=0 node_mode=-1 node_period_ms=-1 node_rx_bad=-1 last_verdict=- rx_restarts=1
+HANG_RC=0
+GUARD_ALL_RC=0

@@ -1,0 +1,219 @@
+# Filmed demo of ring mode on the live board (scripts/board-demo.ps1, M7 video), NOT part of the gate. Replaces
+# vm/post_start.custom for that run. Needs QEMU started with '-serial /dev/ttyACM0' so the NUCLEO stream is /dev/ser2.
+# ksh syntax (QNX /bin/sh is ksh). Same setup and pass/fail checks as vm/post_start.killring, with short lines for viewers
+# (under about 90 characters). tl_watch runs on /dev/tl_live for the whole demo, so every alarm is printed when it happens:
+#   'TL_ALARM <n>: board restarted (cause: <cause> reset), lost <v>'   (the board sent a hello frame: not a loss)
+#   'TL_ALARM <n>: errors <n>  lost <n>  unexpected <n>'               (any other alarm)
+#   1. warm-up WARMUP seconds, one status line per second: 'warm-up  t=<s>  frames <n>  errors <n>  lost <n>'
+#   2. KILLS kills of tl_gw, INTERVAL seconds apart, one line each:
+#      'KILL <n>: tl_gw pid <old> -> <new>, seq_lost <v>'   (no restart time: counts only)
+#      then '<k> of <KILLS> kills - frames <n> - lost <v>'
+#   3. MONITOR seconds (press RESET on the board here): one status line per second ('monitor  t=<s> ...'), then
+#      'DEMO_MONITOR alarms=<n> seq_lost_delta=<n> seq_unexpected_delta=<n> sender_restarts=<n>' (growth in the window).
+# A board restart is not a failure: the decoder takes the hello frame as the new sequence reference (no seq_lost), and the
+# frame the reset cut short may count as one decode error per restart. DEMO_RC=0 if:
+#   warm-up: seq_lost=0, seq_unexpected=0, err_* total <= sender restarts so far;
+#   kills: every kill restarted; no seq_lost or seq_unexpected growth; err_* growth <= sender restarts during the kills;
+#   frames_ok growth equal to last_seq growth (mod 2^16) when the board did not restart during the kills (skipped, and
+#   said so, when it did); overruns=0 and restarts_resumed=KILLS; all measured at the end of the kills.
+# The monitoring window never fails the run. slm's own messages go to /dev/null (they would interleave with the lines).
+#   slm       com.qnx.doc.neutrino.utilities/topic/s/slm.md (-R frequency: default 2/min, raised here)
+#   slay      com.qnx.doc.neutrino.utilities/topic/s/slay.md
+#   tl_watch  src/tl_watch.c (-p path, -c count; prints TL_ALARM n=<k> [board restarted (cause: ...)] <status line>)
+WARMUP=25
+KILLS=20
+INTERVAL=7
+MONITOR=40
+APP=/data/var/app
+WATCH_OUT=/dev/shmem/tl_demo_watch.txt
+
+kv_get() {
+    _v=""
+    for kv in $1; do
+        case "$kv" in
+        "$2"=*) _v=${kv#*=} ;;
+        esac
+    done
+    echo "$_v"
+}
+# Sum of the err_* counters of a stats line.
+errs_of() {
+    _e=0
+    for kv in $1; do
+        case "$kv" in
+        err_*=*) _e=$((_e + ${kv#*=})) ;;
+        esac
+    done
+    echo "$_e"
+}
+# One short status line: status <label> <t> <stats line>
+status() {
+    echo "$1  t=$2  frames $(kv_get "$3" frames_ok)  errors $(errs_of "$3")  lost $(kv_get "$3" seq_lost)"
+}
+# Print the tl_watch lines not shown yet, in short form.
+SHOWN=0
+show_alarms() {
+    _n=0
+    while read -r w1 w2 rest; do
+        _n=$((_n + 1))
+        [ $_n -le $SHOWN ] && continue
+        SHOWN=$_n
+        [ "$w1" = TL_ALARM ] || continue
+        case "$rest" in
+        "board restarted"*)
+            echo "TL_ALARM ${w2#n=}: ${rest%%)*}), lost $(kv_get "$rest" seq_lost)"
+            ;;
+        *)
+            echo "TL_ALARM ${w2#n=}: errors $(errs_of "$rest")  lost $(kv_get "$rest" seq_lost)  unexpected $(kv_get "$rest" seq_unexpected)"
+            ;;
+        esac
+    done <$WATCH_OUT
+}
+# Sleep one second, then show new alarms.
+tick() {
+    sleep 1
+    show_alarms
+}
+# 0 if all arguments are plain numbers.
+numbers() {
+    for _a in "$@"; do
+        case "$_a" in
+        "" | *[!0-9]*) return 1 ;;
+        esac
+    done
+    return 0
+}
+
+echo "DEMO: tl_rx owns the serial port, tl_gw decodes from the ring (kill test)"
+slm -R 30/min $APP/slm-ring-board.xml >/dev/null 2>&1 &
+PID=""
+i=0
+while [ $i -lt 20 ]; do
+    PID=$(kv_get "$(cat /dev/tl_live 2>/dev/null)" pid)
+    [ -n "$PID" ] && break
+    i=$((i + 1))
+    sleep 1
+done
+OK=1
+[ -n "$PID" ] || OK=0
+: >$WATCH_OUT
+$APP/tl_watch -p /dev/tl_live -c 100000 >$WATCH_OUT 2>&1 &
+WPID=$!
+
+# 1. Warm-up
+t=1
+while [ $t -le $WARMUP ]; do
+    tick
+    status warm-up $t "$(cat /dev/tl_live 2>/dev/null)"
+    t=$((t + 1))
+done
+L0=$(cat /dev/tl_live 2>/dev/null)
+WE=$(errs_of "$L0")
+WS=$(kv_get "$L0" seq_lost)
+WU=$(kv_get "$L0" seq_unexpected)
+R0=$(kv_get "$L0" sender_restarts)
+WOK=0
+if numbers "$WE" "$WS" "$WU" "$R0"; then
+    [ "$WS" = 0 ] && [ "$WU" = 0 ] && [ "$WE" -le "$R0" ] && WOK=1
+fi
+echo "DEMO_WARMUP errors=$WE seq_lost=$WS seq_unexpected=$WU sender_restarts=$R0"
+
+# 2. Kills
+echo "DEMO: killing tl_gw $KILLS times, $INTERVAL s apart"
+DONE=0
+k=1
+while [ $OK = 1 ] && [ $k -le $KILLS ]; do
+    j=1
+    while [ $j -le $INTERVAL ]; do
+        tick
+        j=$((j + 1))
+    done
+    kill -9 "$PID" 2>/dev/null
+    NEW=""
+    GOT=0
+    i=1
+    while [ $i -le 20 ]; do
+        tick
+        LA=$(cat /dev/tl_live 2>/dev/null)
+        NEW=$(kv_get "$LA" pid)
+        if [ -n "$NEW" ] && [ "$NEW" != "$PID" ]; then
+            GOT=1
+            break
+        fi
+        i=$((i + 1))
+    done
+    echo "KILL $k: tl_gw pid $PID -> $NEW, seq_lost $(kv_get "$LA" seq_lost)"
+    [ $GOT = 1 ] || OK=0
+    [ $GOT = 1 ] && DONE=$k
+    PID=$NEW
+    k=$((k + 1))
+done
+tick
+tick
+LE=$(cat /dev/tl_live 2>/dev/null)
+S0=$(kv_get "$L0" seq_lost)
+SE=$(kv_get "$LE" seq_lost)
+U0=$(kv_get "$L0" seq_unexpected)
+UE=$(kv_get "$LE" seq_unexpected)
+F0=$(kv_get "$L0" frames_ok)
+FE=$(kv_get "$LE" frames_ok)
+Q0=$(kv_get "$L0" last_seq)
+QE=$(kv_get "$LE" last_seq)
+RE=$(kv_get "$LE" sender_restarts)
+E0=$(errs_of "$L0")
+EE=$(errs_of "$LE")
+LOST="?"
+if numbers "$S0" "$SE" "$U0" "$UE" "$F0" "$FE" "$Q0" "$QE" "$R0" "$RE"; then
+    LOST=$((SE - S0))
+    [ $LOST = 0 ] || OK=0
+    [ "$UE" = "$U0" ] || OK=0
+    [ $((EE - E0)) -le $((RE - R0)) ] || OK=0
+    if [ "$RE" = "$R0" ]; then
+        [ $(( (FE - F0 - (QE - Q0)) & 65535 )) = 0 ] || OK=0
+    else
+        echo "DEMO: board restarted $((RE - R0)) time(s) during the kills (not a loss; count check skipped)"
+    fi
+else
+    OK=0
+fi
+case " $LE " in
+*" restarts_resumed=$KILLS "*) ;;
+*) OK=0 ;;
+esac
+case " $LE " in
+*" overruns=0 "*) ;;
+*) OK=0 ;;
+esac
+echo "$DONE of $KILLS kills - frames $FE - lost $LOST"
+
+# 3. Monitoring window: alarms and board restarts are expected here (RESET) and do not fail the run.
+echo "DEMO: watching /dev/tl_live for alarms for $MONITOR s (press RESET now)"
+t=1
+while [ $t -le $MONITOR ]; do
+    tick
+    status monitor $t "$(cat /dev/tl_live 2>/dev/null)"
+    t=$((t + 1))
+done
+tick
+kill -9 "$WPID" 2>/dev/null
+LM=$(cat /dev/tl_live 2>/dev/null)
+AE=$(kv_get "$LE" alarms)
+AM=$(kv_get "$LM" alarms)
+UM=$(kv_get "$LM" seq_unexpected)
+SM=$(kv_get "$LM" seq_lost)
+RM=$(kv_get "$LM" sender_restarts)
+if numbers "$AE" "$AM" "$UE" "$UM" "$SE" "$SM" "$RE" "$RM"; then
+    echo "DEMO_MONITOR alarms=$((AM - AE)) seq_lost_delta=$((SM - SE)) seq_unexpected_delta=$((UM - UE)) sender_restarts=$((RM - RE))"
+else
+    echo "DEMO_MONITOR alarms=? seq_lost_delta=? seq_unexpected_delta=? sender_restarts=?"
+fi
+
+slay slm </dev/null >/dev/null 2>&1
+sleep 1
+slay -s KILL tl_gw </dev/null >/dev/null 2>&1
+slay -s KILL tl_rx </dev/null >/dev/null 2>&1
+if [ $OK = 1 ] && [ $WOK = 1 ]; then
+    echo DEMO_RC=0
+else
+    echo DEMO_RC=1
+fi

@@ -1,0 +1,36 @@
+<?xml version="1.0"?>
+<!--
+  SLM configuration for the opt-in live board guard case (vm/post_start.boardguard, scripts/board-guard.ps1). NOT used by
+  the gate. Ring mode as vm/slm-ring-board.xml: tl_rx reads the live NUCLEO stream on /dev/ser2 (QEMU
+  '-serial /dev/ttyACM0') into the ring /tl_ring_bg; tl_gw -r decodes it on /dev/tl_bg and its guard thread (-W /dev/ser2,
+  priority 71, -G) is the only writer of command frames to the board. Proposals come on the command name /dev/tl_bg_cmd
+  (mode 0220, group 1000 from -g: tl_policy's group). tl_rx is not restarted (repair "stop" stops tl_gw too); tl_gw is
+  restarted at once (backoff 0), resumes from its ring checkpoint and restores the guard state from the ring's side slot.
+  Both run SCHED_FIFO 70 like the critical path of the gate's guard boot (on -p 70 there).
+  Put into the image as /data/var/app/slm-boardguard.xml by scripts/qnx-vm.ps1 (data_files.custom, all vm/slm-*.xml).
+  Evidence (local QNX doc library, read only, cited not copied):
+    slm (<SLM:priority> "70f" = priority 70 SCHED_FIFO, <SLM:stderr>, <SLM:depend>, <SLM:waitfor>, <SLM:repair>,
+         <SLM:type>)                       com.qnx.doc.neutrino.utilities/topic/s/slm.md
+    shm_open name "/entry" is /dev/shmem/entry   com.qnx.doc.neutrino.lib_ref/topic/s/shm_open.md
+-->
+<SLM:system>
+    <SLM:component name="tl_rx">
+        <SLM:command>/data/var/app/tl_rx</SLM:command>
+        <SLM:type>tl_rx_t</SLM:type>
+        <SLM:priority>70f</SLM:priority>
+        <SLM:args>-o /tl_ring_bg -i /dev/ser2</SLM:args>
+        <SLM:stderr iomode="a">/dev/shmem/bg_rx.err</SLM:stderr>
+        <SLM:waitfor wait="pathname">/dev/shmem/tl_ring_bg</SLM:waitfor>
+        <SLM:repair>stop</SLM:repair>
+    </SLM:component>
+    <SLM:component name="tl_gw">
+        <SLM:command>/data/var/app/tl_gw</SLM:command>
+        <SLM:type>tl_gw_t</SLM:type>
+        <SLM:priority>70f</SLM:priority>
+        <SLM:args>-n /dev/tl_bg -r /tl_ring_bg -W /dev/ser2 -g 1000 -G 71</SLM:args>
+        <SLM:stderr iomode="a">/dev/shmem/bg_gw.err</SLM:stderr>
+        <SLM:depend state="session">tl_rx</SLM:depend>
+        <SLM:waitfor wait="pathname">/dev/tl_bg</SLM:waitfor>
+        <SLM:repair backoff="0">restart</SLM:repair>
+    </SLM:component>
+</SLM:system>

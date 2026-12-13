@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<!--
+  SLM configuration for the gate's VM smoke (vm/post_start.custom, phase 3: restart under SLM).
+  Put into the image as /data/var/app/slm-tl.xml by scripts/qnx-vm.ps1 (data_files.custom).
+  One component, tl_gw, replaying the recorded board stream on /dev/tl_live. SLM counts it as started once /dev/tl_live
+  exists (waitfor pathname) and restarts it at once when it dies (repair restart, backoff 0).
+  backoff="0": slm.md (com.qnx.doc.neutrino.utilities/topic/s/slm.md, options -b and <SLM:repair backoff=seconds>) gives the
+  back-off as a number of seconds and states that the period is 0 seconds when not specified, so 0 is an allowed value; it is
+  written out to make the immediate restart explicit (was 1 s, which cost about 104 frames per restart on the live board).
+  Evidence (local QNX doc library, read only, cited not copied):
+    slm     com.qnx.doc.neutrino.utilities/topic/s/slm.md
+    slmctl  com.qnx.doc.neutrino.utilities/topic/s/slmctl.md
+  Security type of every component (<SLM:type>, slm.md section "<SLM:type>"): set always, so a component starts the same
+  way on an image built with secpol (where slm refused a component without a type: "No secpol type specified", observed
+  on a leaked secpol build, merge of an earlier development branch; reproduced with a log in docs/runs/2026-12-08-secpol-notype.txt) and without it. tl_gw_t / tl_rx_t are declared in vm/secpol/tl.pol.
+-->
+<SLM:system>
+    <SLM:component name="tl_gw">
+        <SLM:command>/data/var/app/tl_gw</SLM:command>
+        <SLM:type>tl_gw_t</SLM:type>
+        <SLM:args>-n /dev/tl_live -i /data/var/app/board-2026-12-06-110s.bin</SLM:args>
+        <SLM:waitfor wait="pathname">/dev/tl_live</SLM:waitfor>
+        <SLM:repair backoff="0">restart</SLM:repair>
+    </SLM:component>
+</SLM:system>

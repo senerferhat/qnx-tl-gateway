@@ -1,0 +1,14 @@
+# Supervisor boot (vm/post_start.supervisor, QEMU -smp 1), 2026-12-08 (procnto -P 11 + locked priority subrange).
+# Tree: cab08e1 plus the uncommitted diff that became the next commit. Filtered console lines (ISO_*, *_RC); counts only.
+ISO_PROCNTO procnto-smp-instr -mr -d 0777 -u 0777 -P 11 
+ISO_DRIVERS top_non_intr_prio: devc-ser8250=24 devb-eide=21 io-sock=21
+ISO_PRIO tl_gw=70 tl_gw_guard=71 tl_rx=70 shell=10
+ISO_KILL policy_pid=655381 gone=1 samples_before_kill=17 burn_seen=1 eof_at_kill=0
+ISO_SELFTEST TL_POLICY_SELFTEST policy_set=sporadic prio=12 low=1 root_reallow_rc=0 root_raise_crit=EPERM root_raise_200=EPERM uid=1000 raise_crit=EPERM raise_200=EPERM fifo12=ok fifo13=EPERM fifo63=EPERM prio_after=12 policy_after=sporadic signal_gw=EPERM crit=70 open_downlink=skipped propose=off propose_ro=skipped
+ISO_POLICY_OUT TL_POLICY burn start (30 s)
+ISO_POLICY_OUT TL_POLICY health=OK score=100 sample=1 frames=714
+ISO_STATS frames_ok=11429 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=52152 last_seq=63580 sync_discarded=17 alarms=0 sender_restarts=0 reset_cause=- prev_fault=- overruns=0 restarts_resumed=0 pid=471060 input_err=0 eof=1 input_stall=0 guard=off proposals=0 accepted=0 cmd_written=0 frames_written=0 write_err=0 acked=0 ack_not_applied=0 acks_stale=0 retries=0 node_unresponsive=0 reboots_seen=0 reboots_cancelled=0 acks_dropped=0 input_alive=1 rej_opcode=0 rej_arg=0 rej_rate=0 rej_safe_rate=0 rej_reboot_talking=0 rej_reboot_alarm=0 rej_reboot_rate=0 rej_busy=0 rej_queue_full=0 rej_no_downlink=0 rej_reboot_blind=0 devctl_bad=0 node_mode=-1 node_period_ms=-1 node_rx_bad=-1 last_verdict=- rx_restarts=0
+ISOLATION_RC=0
+HEALTH_RC=0
+MODEL_RC=0
+SUPERVISOR_RC=0

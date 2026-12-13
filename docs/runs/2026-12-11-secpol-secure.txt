@@ -1,0 +1,50 @@
+# Security policy case on an ENFORCING image (mkqnximage --secpol=secure), 2026-12-11, QNX 8.0 in QEMU x86_64 (WSL2, KVM).
+# Command: ./scripts/qnx-vm.ps1 -Smoke -PostStart vm\post_start.secpol -Marker SECPOL_RC=0 -Secpol secure -Policy vm\secpol\system.pol, vm\secpol\tl.pol
+# Tree: the commit that adds this version of the file (src/tl_gw.c with the permission check on write opens and on every
+# proposal and the _IO_OPENFD handler, vm/secpol/system.pol, vm/secpol/tl.pol). It replaces the log of 2026-12-10, taken
+# before the review fixes.
+# What it shows: a policy id marked "immutable", no secpolgenerate in the image, a type on every process except procnto
+# and the boot script's own shell chain (the list is taken while tl_gw runs).
+# tl_policy (type tl_policy_t, uid 1000): open_serial=EPERM while /dev/ser2 is crw-rw-rw-, open_tl_wr=EPERM while the status
+# name is crw-rw-rw- (tl_gw logs the policy denial), propose=open (the policy allows its write open of the command name),
+# openfd_wr=EACCES (write access asked for through openfd() on a read-only open is refused), exit status 0, samples read.
+# A type with no channel rule (tl_none_t) cannot read the world-readable status name (cat's own EPERM); the same
+# command as tl_policy_t can.
+# SECPOL_PROPOSE (one ping through tl_propose on the command name, file mode c-w--w---- root:1000): tl_policy_t=ok and
+# the proposal reaches the guard ("guard proposal op=ping arg=0 verdict=rej_no_downlink": this case has no downlink);
+# tl_reader_t=EPERM (a type that reaches the channel and reads the status name but has no tl_gw_name permission);
+# root_untyped=EPERM (root without a type, the boot script's own shell).
+# tl_gw (type tl_gw_t) decodes the whole capture: frames_ok=11429 seq_lost=0.
+# The policy id and the pids differ from run to run (the id follows the policy text).
+# The last line ("Undefined type io_usb_t") is the image's own USB service, which the image starts after this case: the
+# policy has no type for it, so it is refused (docs/limits.md).
+# Source: the VM console of the run, filtered to SECPOL lines and that last line. Counts and verdicts only.
+SECPOL_BEGIN
+SECPOL_MODE mode=secure secpolgenerate_dev=absent secpolgenerate_procs=0 secpol_bin=present policy_id=policy id:9fef9f15 (immutable)
+SECPOL_SER2 crw-rw-rw-
+SECPOL_TYPES proc/boot/slogger2                                                               slogger_t__run
+SECPOL_TYPES proc/boot/pci-server                                                             pci_server_t
+SECPOL_TYPES proc/boot/devc-ser8250                                                           devc_t__run
+SECPOL_TYPES proc/boot/devb-eide                                                              devb_t__run
+SECPOL_TYPES system/bin/random                                                                random_t__run
+SECPOL_TYPES system/bin/pipe                                                                  pipe_t__run
+SECPOL_TYPES system/bin/io-sock                                                               io_sock_t__run
+SECPOL_TYPES data/var/app/tl_gw                                                               tl_gw_t
+SECPOL_NAMES crw-rw-rw- c-w--w----
+SECPOL_POLICY_RC=0
+SECPOL_POLICY_OUT TL_MEMCAP tl_policy as_mib=64 data_mib=32 alloc_under=ok alloc_over_as=ENOMEM alloc_over_data=ENOMEM raise_hard=EPERM
+SECPOL_POLICY_OUT TL_POLICY_SELFTEST policy_set=sporadic prio=12 low=1 root_reallow_rc=0 root_raise_crit=EPERM root_raise_200=EPERM uid=1000 raise_crit=EPERM raise_200=EPERM fifo12=ok fifo13=EPERM fifo63=EPERM pulse63=EPERM prio_after=12 policy_after=sporadic signal_gw=skipped crit=70 open_downlink=skipped propose=open propose_ro=EBADF open_tl_wr=EPERM open_serial=EPERM openfd_wr=EACCES
+SECPOL_POLICY_OUT TL_POLICY health=OK score=100 sample=1 frames=11429
+SECPOL_STATUS policy_pid=483348 samples=5 health=OK score=100 level_changes=1 read_errors=0 burn=0 model_p=-1 model_warnings=0 model_onsets=0 model_onsets_warned=0 model_false=0 prop_sent=0 prop_queued=0 prop_eagain=0 prop_err=0 prop_reopens=0
+SECPOL_NONE type=tl_none_t uid=1000 read_status rc=1 bytes=0 err=cat: /dev/tl_s: Operation not permitted
+SECPOL_ALLOWED type=tl_policy_t uid=1000 read_status rc=0 bytes_gt0=1 err=
+SECPOL_PROPOSE tl_policy_t=ok tl_reader_t=EPERM reader_read_rc=0 reader_bytes_gt0=1 root_untyped=EPERM cmd_name=c-w--w----
+SECPOL_GW_LOG tl_gw: secpol mode=enforce (write opens need tl_gw_name:open_write)
+SECPOL_GW_LOG tl_gw: secpol denied a write open of the status name (pid 483348, denial 1)
+SECPOL_GW_LOG tl_gw: guard proposal op=ping arg=0 verdict=rej_no_downlink
+SECPOL_GW_LOG tl_gw: secpol denied a write open of the command name (pid 659476, denial 2)
+SECPOL_GW_LOG tl_gw: secpol denied a write open of the command name (pid 684052, denial 3)
+SECPOL_GW frames_ok=11429 seq_lost=0 err_crc=0 overruns=0 eof=1
+SECPOL_UNTYPED typed_processes=16 untyped_names=pidin procnto-smp-instr sh
+SECPOL_RC=0
+on: Undefined type io_usb_t

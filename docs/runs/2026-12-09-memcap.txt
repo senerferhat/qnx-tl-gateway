@@ -1,0 +1,20 @@
+# Memory cap evidence (run 9, 2026-12-09): raw console lines of two VM boots on the tree of the commit that adds this file
+# supervisor boot (1 vCPU, qnx-vm.ps1 -PostStart vm/post_start.supervisor), copilot boot (copilot-vm.ps1 -Smoke). Counts and limits only.
+ISO_MEMCAP TL_MEMCAP tl_policy as_mib=64 data_mib=32 alloc_under=ok alloc_over_as=ENOMEM alloc_over_data=ENOMEM raise_hard=EPERM
+ISOLATION_RC=0
+SUPERVISOR_RC=0
+TL_MEMCAP tl_copilot as_mib=1492 data_mib=1024 alloc_under=ok alloc_over_as=ENOMEM alloc_over_data=ENOMEM raise_hard=EPERM
+COPILOT_MEMCAP TL_MEMCAP tl_copilot as_mib=1492 data_mib=1024 alloc_under=ok alloc_over_as=ENOMEM alloc_over_data=ENOMEM raise_hard=EPERM
+TL_MEMCAP tl_copilot as_mib=1492 data_mib=1024 alloc_under=ok alloc_over_as=ENOMEM alloc_over_data=ENOMEM raise_hard=EPERM
+COPILOT_LLM exit=0 answer_bytes=292
+TL_MEMCAP tl_copilot as_mib=1492 data_mib=1024 alloc_under=ok alloc_over_as=ENOMEM alloc_over_data=ENOMEM raise_hard=EPERM
+TL_MEMCAP tl_copilot as_mib=1492 data_mib=1024 alloc_under=ok alloc_over_as=ENOMEM alloc_over_data=ENOMEM raise_hard=EPERM
+COPILOT_LLM exit=0 answer_bytes=279
+TL_MEMCAP tl_copilot as_mib=1492 data_mib=1024 alloc_under=ok alloc_over_as=ENOMEM alloc_over_data=ENOMEM raise_hard=EPERM
+COPILOT_LLM exit=0 answer_bytes=342
+COPILOT_MEMCAP_LOADS as_mib=1492 data_mib=1024 alloc_under=ok alloc_over_as=ENOMEM alloc_over_data=ENOMEM raise_hard=EPERM llm_exit=0
+TL_MEMCAP tl_copilot as_mib=484 data_mib=16 alloc_under=ok alloc_over_as=ENOMEM alloc_over_data=ENOMEM raise_hard=EPERM
+COPILOT_LLM exit=1 answer_bytes=0
+COPILOT_FAIL model gave no answer
+COPILOT_MEMCAP_CHILD margin=16 rc=5 want=5
+COPILOT_RC=0

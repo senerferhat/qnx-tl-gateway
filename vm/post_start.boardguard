@@ -1,0 +1,442 @@
+# Opt-in LIVE BOARD guard case (scripts/board-guard.ps1), NOT part of the gate. Replaces vm/post_start.custom for that run.
+# Needs QEMU started with '-smp 1 -serial /dev/ttyACM0': the NUCLEO (node firmware 0.4.0-dl, QNX demo image with battery
+# frames about once a second) is /dev/ser2. ONE vCPU orders step e by priority (see src/tl_propose.c): it makes the
+# command very likely to be in flight at the kill, it does not guarantee it, and the step fails by name if it was not.
+# ksh syntax.
+# First QNX-to-board command run: the guard in tl_gw is the only writer of command frames to the board; tl_policy
+# (uid/gid 1000, isolated) only PROPOSES on /dev/tl_bg_cmd. Counts and verdicts only, no timing figures.
+#
+# Ring mode under slm (vm/slm-boardguard.xml): tl_rx (SCHED_FIFO 70) owns the read side of /dev/ser2 and fills /tl_ring_bg;
+# tl_gw -r (70, guard thread 71) decodes it on /dev/tl_bg and writes approved commands to /dev/ser2 (root-only, 0600).
+# Steps, in this order; each prints BG_<step>_RC and BOARDGUARD_RC=0 comes only if every step passed:
+#  a. battery frames from the real board are decoded on /dev/tl_bg; wait (up to 200 polls, one a second; the node's replay
+#     cycle is 130 battery frames) for the over-temperature bit to RISE; every rise the script sees (any bit, from one
+#     poll to the next; each episode lasts 10 battery frames) must equal the growth of bat_alarm_edges and of alarms= over
+#     the same window: exactly one alarm per battery edge, no other alarm.
+#  b. right after that, tl_policy -X safe_on proposes safe mode: accepted by the guard, written once, the board's ack is
+#     matched by cmd_seq (last_ack_seq = last_cmd_seq, last_ack_status=0 applied, node_mode=1, node_period_ms=1000,
+#     last_verdict=safe_mode:accept) and battery frames stop (bat_frames unchanged over 8 polls while sensor frames go on,
+#     no stall). The over-temperature bit of the last battery frame stays set (bat_alarm_bits has bit 3), and by the
+#     design decision of 2026-12-08 22:30 it is NOT a latched alarm for the reboot rule (only the gateway's own path
+#     alarms are): alarm_latched=0; bat_stale=0 (the board talks, it only stopped sending battery frames).
+#  c. tl_policy -X reboot proposes a reboot while the board talks, its last battery frame still carrying the
+#     over-temperature bit: rejected by the guard (last_verdict=reboot:rej_reboot_talking: a talking node is never
+#     rebooted), and it never reaches the wire: frames_written, cmd_written and accepted unchanged, sender_restarts
+#     unchanged (the board did not reboot) over the following polls. The latch deciding a verdict (rej_reboot_alarm for a
+#     silent node with a path alarm, accept with only a stale battery bit) needs a silent node, which the board cannot be
+#     made into without touching it: host test test_other_alarm_latched and the gate's guard case LATCH (fake node).
+#  d. after the 10 s safe_mode gap, tl_policy -X safe_off leaves safe mode through the guard: ack matched by cmd_seq,
+#     node_mode=0, node_period_ms is not 1000, battery frames come again and the sensor frame count over 5 polls is at
+#     least 5 times the count over 5 polls in safe mode (the period returns).
+#  e. tl_gw is killed once (SIGKILL) mid-stream with a command in flight: tl_propose (root test tool, on -p 69, below the
+#     guard) proposes ping and kills the tl_gw that serves the name as soon as the devctl returns. slm restarts tl_gw; the
+#     new instance resumes the ring and restores the guard state: new pid, guard_resumes=1, guard_restore=ok,
+#     inflight_dropped=0 (the ping in flight at the kill is resumed: its ack matches, acked = before + 1, acks_stale and
+#     node_mode unchanged), proposals/accepted/cmd_written = before + 1, every rej_*
+#     counter kept, seq_lost=0, restarts_resumed=1. A ping proposed after the 2 s command gap is accepted and acked with
+#     cmd_seq = the safe_off command's + 2: the in-flight cmd_seq was not reused.
+#  f. at the end: seq_lost=0, seq_unexpected=0, overruns=0, no err_* growth after the warm-up (errors at the very start,
+#     from joining the stream mid-frame, are printed in BG_WARMUP_ERRS but not judged), write_err=0,
+#     node_unresponsive=0; BOARDGUARD_RC=0 only if a..e and these hold.
+# The board ends in normal mode at its boot period (step d), so the next user finds it as before.
+# DRY RUN (scripts/board-guard.ps1 -FakeNode rewrites the line FAKE=0 to FAKE=1): the same steps against src/tl_fakenode
+# (-B 100 -b: battery frames with the board's replay shape) on root-only FIFOs (vm/slm-boardguard-fake.xml); then the fake
+# node's own count of received command frames must also equal frames_written. Not evidence of the board.
+# A missing or malformed field never stalls the run: numeric fields go through fn/bits/errs_of (a bad value fails its
+# check by name), and the whole case runs in a subshell ( ... ): if that subshell ends without writing its done file
+# (/dev/shmem/bg_done; a ksh error on an unexpected value ends only the subshell), the outer script prints BG_ABORTED and
+# BOARDGUARD_RC=1, so scripts/board-guard.ps1 always gets a marker instead of waiting for its timeout. (Not an EXIT trap:
+# the ksh page does not say an error exit runs it, run 6 review.)
+#   ksh      com.qnx.doc.neutrino.utilities/topic/k/ksh.md (( ) subshell; base#number arithmetic; [ ] tests)
+#   slm      com.qnx.doc.neutrino.utilities/topic/s/slm.md
+#   on       com.qnx.doc.neutrino.utilities/topic/o/on.md (-p priority)
+#   chmod    com.qnx.doc.neutrino.utilities/topic/c/chmod.md
+#   slay     com.qnx.doc.neutrino.utilities/topic/s/slay.md
+#   pidin    com.qnx.doc.neutrino.utilities/topic/p/pidin.md (-p name: its threads with priority and state)
+#   mkfifo   com.qnx.doc.neutrino.utilities/topic/m/mkfifo.md (dry run only)
+#   date     com.qnx.doc.neutrino.utilities/topic/d/date-target.md (+%s: whole seconds, for the safe_mode gap only)
+#   cat, cut, grep, sed, sleep, ls
+#            com.qnx.doc.neutrino.utilities/topic/c/cat.md, c/cut.md, g/grep-target.md, s/sed-target.md,
+#            s/sleep-target.md, l/ls-target.md
+#   tl_propose src/tl_propose.c (root test tool for step e: open, devctl, kill; its own citations)
+# Node behaviour the steps rely on (the node firmware's own specification, node:docs/protocol.md "Downlink"; published here as docs/command-channel.md): an ack within 100 ms, a sensor frame
+# may come between a command and its ack; safe mode sends no battery frame and the replay pauses (it advances only when a
+# frame is sent), so the bits of the last battery frame stay as they were; battery frames once per 100 sensor periods.
+rm -f /dev/shmem/bg_done
+(
+FAKE=0
+APP=/data/var/app
+DEV=/dev/tl_bg
+CMD=/dev/tl_bg_cmd
+ALLOK=1
+DOWN=/dev/ser2
+SLMCFG=$APP/slm-boardguard.xml
+if [ $FAKE = 1 ]; then
+    echo BOARDGUARD_BEGIN node=fake
+    DOWN=/data/var/bg/down
+    SLMCFG=$APP/slm-boardguard-fake.xml
+else
+    echo BOARDGUARD_BEGIN node=board
+fi
+
+field() {
+    for kv in $1; do
+        case "$kv" in
+        "$2"=*) echo "${kv#*=}"; return ;;
+        esac
+    done
+}
+
+# want <tag> <line> <key> <op> <value>: one numeric field; prints <tag>_BAD on a miss and returns 1
+want() {
+    v=$(field "$2" "$3")
+    if [ -z "$v" ] || ! [ "$v" "$4" "$5" ] 2>/dev/null; then
+        echo "$1_BAD $3=$v (want $4 $5)"
+        return 1
+    fi
+    return 0
+}
+
+# same <tag> <line A> <line B> <key>: the field is equal in both lines
+same() {
+    if [ "$(field "$2" "$4")" != "$(field "$3" "$4")" ]; then
+        echo "$1_BAD $4 $(field "$2" "$4") -> $(field "$3" "$4") (want unchanged)"
+        return 1
+    fi
+    return 0
+}
+
+# fn <line> <key>: a numeric field for arithmetic; a missing or non-numeric field gives -999999, so the check that uses it
+# fails by name instead of aborting the script (code review)
+fn() {
+    _x=$(field "$1" "$2")
+    case "$_x" in
+    '' | - | *[!0-9-]* | ?*-*) echo -999999 ;;
+    *) echo "$_x" ;;
+    esac
+}
+
+# bits <0x....>: the hex alarm bits of the line as a number (base#n arithmetic, ksh); a missing or non-hex value prints
+# BG_BAD_BITS on stderr and gives 0, so the check that uses it fails by name (no edge, bit not set)
+bits() {
+    _h=${1#0x}
+    case "$_h" in
+    '' | *[!0-9a-fA-F]*) echo "BG_BAD_BITS bat_alarm_bits=$1" >&2; echo 0; return ;;
+    esac
+    echo $((16#$_h))
+}
+
+# next_seq <n>: the guard's next cmd_seq after n (16 bits, 0 is never used: lib/tl_cmd.c); a non-number gives -1
+next_seq() {
+    case "$1" in
+    '' | *[!0-9]*) echo -1; return ;;
+    esac
+    _n=$(( ($1 + 1) & 65535 ))
+    [ $_n = 0 ] && _n=1
+    echo $_n
+}
+
+errs_of() {
+    _e=0
+    for kv in $1; do
+        case "$kv" in
+        err_*=*)
+            case "${kv#*=}" in
+            '' | *[!0-9]*) echo -999999; return ;; # a malformed count fails the growth check by name
+            esac
+            _e=$((_e + ${kv#*=})) ;;
+        esac
+    done
+    echo "$_e"
+}
+
+# the guard's view of the board: counts and verdicts only
+show() {
+    echo "$1 pid=$(field "$2" pid) frames_ok=$(field "$2" frames_ok) seq_lost=$(field "$2" seq_lost) alarms=$(field "$2" alarms) input_stall=$(field "$2" input_stall) sender_restarts=$(field "$2" sender_restarts) proposals=$(field "$2" proposals) accepted=$(field "$2" accepted) cmd_written=$(field "$2" cmd_written) frames_written=$(field "$2" frames_written) acked=$(field "$2" acked) ack_not_applied=$(field "$2" ack_not_applied) acks_stale=$(field "$2" acks_stale) rej_reboot_talking=$(field "$2" rej_reboot_talking) rej_reboot_alarm=$(field "$2" rej_reboot_alarm) node_mode=$(field "$2" node_mode) node_period_ms=$(field "$2" node_period_ms) node_rx_bad=$(field "$2" node_rx_bad) last_verdict=$(field "$2" last_verdict) last_cmd_seq=$(field "$2" last_cmd_seq) last_ack_seq=$(field "$2" last_ack_seq) last_ack_status=$(field "$2" last_ack_status) alarm_latched=$(field "$2" alarm_latched) bat_stale=$(field "$2" bat_stale) bat_frames=$(field "$2" bat_frames) bat_alarm_bits=$(field "$2" bat_alarm_bits) bat_alarm_edges=$(field "$2" bat_alarm_edges) guard_resumes=$(field "$2" guard_resumes) inflight_dropped=$(field "$2" inflight_dropped) guard_restore=$(field "$2" guard_restore)"
+}
+
+# wait_field <key> <op> <value> <max polls>: poll the line once a second until the numeric field matches; sets L
+wait_field() {
+    _i=0
+    while [ $_i -lt $4 ]; do
+        L=$(cat $DEV 2>/dev/null)
+        _v=$(field "$L" "$1")
+        [ -n "$_v" ] && [ "$_v" "$2" "$3" ] 2>/dev/null && return 0
+        _i=$((_i + 1))
+        sleep 1
+    done
+    L=$(cat $DEV 2>/dev/null)
+    return 1
+}
+
+# ack_matched <tag> <line> <mode> : the last command's ack came back under its cmd_seq, applied, in this mode
+ack_matched() {
+    _ok=0
+    _c=$(field "$2" last_cmd_seq)
+    [ -n "$_c" ] && [ "$_c" != -1 ] && [ "$_c" = "$(field "$2" last_ack_seq)" ] || { echo "$1_BAD ack cmd_seq $(field "$2" last_ack_seq) for command $_c"; _ok=1; }
+    want "$1" "$2" last_ack_status -eq 0 || _ok=1
+    want "$1" "$2" node_mode -eq "$3" || _ok=1
+    return $_ok
+}
+
+# The board's port root-only (design decision: only the guard writes to the board): the stock image makes it 0666.
+echo "BG_SER2_BEFORE $(ls -l /dev/ser2 2>&1 | cut -c1-10)"
+chmod 600 /dev/ser2
+S2=$(ls -l /dev/ser2 2>&1 | cut -c1-10)
+echo "BG_SER2_AFTER $S2"
+[ "$S2" = "crw-------" ] || { ALLOK=0; echo "BG_BAD /dev/ser2 mode $S2"; }
+
+if [ $FAKE = 1 ]; then
+    rm -rf /data/var/bg
+    mkdir -p /data/var/bg
+    chmod 700 /data/var/bg
+    mkfifo /data/var/bg/up /data/var/bg/down
+    chmod 600 /data/var/bg/up /data/var/bg/down
+    on -p 70 $APP/tl_fakenode -o /data/var/bg/up -d /data/var/bg/down -B 100 -b -T 600 > /dev/shmem/bg_fn.log 2>&1 &
+fi
+slm -R 30/min $SLMCFG &
+L=""
+i=0
+while [ $i -lt 30 ]; do
+    L=$(cat $DEV 2>/dev/null)
+    [ -n "$(field "$L" pid)" ] && break
+    i=$((i + 1))
+    sleep 1
+done
+[ -n "$(field "$L" pid)" ] || { echo "BG_BAD tl_gw never served $DEV"; : > /dev/shmem/bg_done; echo BOARDGUARD_RC=1; slay slm </dev/null >/dev/null 2>&1; exit 0; }
+echo "BG_NAMES $(ls -l $DEV 2>&1 | cut -c1-10) $(ls -l $CMD 2>&1 | cut -c1-10)"
+pidin -p tl_gw 2>/dev/null | sed 's/^/BG_PRIO /'
+# warm-up: 10 polls
+sleep 10
+W0=$(cat $DEV 2>/dev/null)
+echo "BG_WARMUP $W0"
+want BG_WARMUP "$W0" seq_lost -eq 0 || ALLOK=0
+want BG_WARMUP "$W0" seq_unexpected -eq 0 || ALLOK=0
+want BG_WARMUP "$W0" input_stall -eq 0 || ALLOK=0
+echo "BG_WARMUP_ERRS=$(errs_of "$W0") guard=$(field "$W0" guard) input_alive=$(field "$W0" input_alive)"
+[ "$(field "$W0" guard)" = on ] || { ALLOK=0; echo "BG_BAD guard not on"; }
+# Forced abort check (scripts/board-guard.ps1 -FakeNode -ForceAbort rewrites ABORT=0 to ABORT=1; dry run only): a value
+# that is not a number reaches ksh arithmetic, the error the abort path exists for. It must end this subshell here, with
+# slm and the chain running, and the outer script must print BG_ABORTED and BOARDGUARD_RC=1 and stop slm.
+ABORT=0
+if [ $ABORT = 1 ]; then
+    BADV='7 +'
+    echo "BG_FORCE_ABORT evaluating a malformed value"
+    : $(( BADV + 1 ))
+    echo "BG_FORCE_ABORT_NOT_TAKEN the subshell went on"
+fi
+
+# --- a. battery frames and alarm edges -------------------------------------------------------------------------------------
+AOK=1
+A0=$(cat $DEV 2>/dev/null)
+show BG_A_START "$A0"
+want BG_A "$A0" bat_frames -gt 0 || AOK=0
+PREV=$(bits "$(field "$A0" bat_alarm_bits)")
+ROSE=0
+OT_ROSE=0
+p=0
+while [ $p -lt 200 ]; do
+    sleep 1
+    LA=$(cat $DEV 2>/dev/null)
+    B=$(bits "$(field "$LA" bat_alarm_bits)")
+    UP=$(( B & ~PREV ))
+    while [ $UP -ne 0 ]; do
+        ROSE=$((ROSE + 1))
+        UP=$(( UP & (UP - 1) ))
+    done
+    if [ $(( B & 8 )) -ne 0 ] && [ $(( PREV & 8 )) -eq 0 ]; then
+        OT_ROSE=1
+        echo "BG_A_EDGE over_temperature poll=$p bat_alarm_bits=$(field "$LA" bat_alarm_bits) bat_frames=$(field "$LA" bat_frames)"
+    fi
+    PREV=$B
+    p=$((p + 1))
+    [ $OT_ROSE = 1 ] && break
+done
+A1=$LA
+show BG_A_END "$A1"
+DE=$(( $(fn "$A1" bat_alarm_edges) - $(fn "$A0" bat_alarm_edges) ))
+DA=$(( $(fn "$A1" alarms) - $(fn "$A0" alarms) ))
+DF=$(( $(fn "$A1" bat_frames) - $(fn "$A0" bat_frames) ))
+echo "BG_A_COUNTS battery_frames=$DF edges_seen=$ROSE bat_alarm_edges=$DE alarms=$DA over_temperature_rose=$OT_ROSE bat_bad=$(field "$A1" bat_bad)"
+[ $OT_ROSE = 1 ] || { AOK=0; echo "BG_A_BAD no over-temperature edge in 200 polls"; }
+[ $DF -gt 0 ] || AOK=0
+[ $DE = $ROSE ] && [ $DA = $DE ] || { AOK=0; echo "BG_A_BAD edges_seen=$ROSE bat_alarm_edges=$DE alarms=$DA (want all equal)"; }
+want BG_A "$A1" bat_bad -eq 0 || AOK=0
+want BG_A "$A1" seq_lost -eq 0 || AOK=0
+echo "BG_A_RC=$((1 - AOK))"
+[ $AOK = 1 ] || ALLOK=0
+
+# --- b. safe mode through the guard -----------------------------------------------------------------------------------------
+BOK=1
+B0=$(cat $DEV 2>/dev/null)
+show BG_B_START "$B0"
+$APP/tl_policy -p $DEV -o /dev/shmem/bg_pol_b.txt -c 70 -X safe_on -n 3 -d $DOWN -T /dev/ser2 > /dev/shmem/bg_pol_b.log 2>&1
+grep -e '^TL_POLICY_SELFTEST' -e '^TL_POLICY propose' /dev/shmem/bg_pol_b.log | sed 's/^/BG_B_POLICY /'
+grep -q 'open_serial=EACCES' /dev/shmem/bg_pol_b.log || { BOK=0; echo "BG_B_BAD policy could open /dev/ser2 or no self-test"; }
+grep -q 'open_downlink=EACCES' /dev/shmem/bg_pol_b.log || { BOK=0; echo "BG_B_BAD policy could open the downlink"; }
+grep -q 'propose op=safe_mode arg=1 rc=ok' /dev/shmem/bg_pol_b.log || { BOK=0; echo "BG_B_BAD proposal not queued"; }
+wait_field acked -gt "$(field "$B0" acked)" 10 || { BOK=0; echo "BG_B_BAD no ack"; }
+TB=$(date +%s) # after the ack, so after the accept (the 10 s safe_mode gap counts from the accept)
+B1=$L
+show BG_B_ACK "$B1"
+[ "$(field "$B1" last_verdict)" = safe_mode:accept ] || { BOK=0; echo "BG_B_BAD last_verdict=$(field "$B1" last_verdict)"; }
+ack_matched BG_B "$B1" 1 || BOK=0
+want BG_B "$B1" node_period_ms -eq 1000 || BOK=0
+want BG_B "$B1" accepted -eq $(( $(fn "$B0" accepted) + 1 )) || BOK=0
+want BG_B "$B1" cmd_written -eq $(( $(fn "$B0" cmd_written) + 1 )) || BOK=0
+want BG_B "$B1" frames_written -eq $(( $(fn "$B0" frames_written) + 1 )) || BOK=0
+want BG_B "$B1" ack_not_applied -eq "$(field "$B0" ack_not_applied)" || BOK=0
+sleep 8
+B2=$(cat $DEV 2>/dev/null)
+show BG_B_SAFE "$B2"
+SAFE_FRAMES=$(( $(fn "$B2" frames_ok) - $(fn "$B1" frames_ok) ))
+echo "BG_B_COUNTS battery_frames_in_safe=$(( $(fn "$B2" bat_frames) - $(fn "$B1" bat_frames) )) sensor_frames_in_safe=$SAFE_FRAMES polls=8"
+same BG_B "$B1" "$B2" bat_frames || BOK=0
+[ $SAFE_FRAMES -gt 0 ] || { BOK=0; echo "BG_B_BAD no frames in safe mode"; }
+want BG_B "$B2" input_stall -eq 0 || BOK=0
+# design decision 2026-12-08 22:30: the held battery bit is shown, current (not stale), and is not a latched alarm
+[ $(( $(bits "$(field "$B2" bat_alarm_bits)") & 8 )) -ne 0 ] || { BOK=0; echo "BG_B_BAD over-temperature bit not held: bat_alarm_bits=$(field "$B2" bat_alarm_bits)"; }
+want BG_B "$B2" alarm_latched -eq 0 || BOK=0
+want BG_B "$B2" bat_stale -eq 0 || BOK=0
+echo "BG_B_RC=$((1 - BOK))"
+[ $BOK = 1 ] || ALLOK=0
+
+# --- c. reboot proposal while the board talks and an alarm is latched --------------------------------------------------------
+COK=1
+C0=$(cat $DEV 2>/dev/null)
+show BG_C_START "$C0"
+want BG_C "$C0" input_stall -eq 0 || COK=0
+[ $(( $(bits "$(field "$C0" bat_alarm_bits)") & 8 )) -ne 0 ] || { COK=0; echo "BG_C_BAD over-temperature bit not held: bat_alarm_bits=$(field "$C0" bat_alarm_bits)"; }
+$APP/tl_policy -p $DEV -c 70 -X reboot -n 3 > /dev/shmem/bg_pol_c.log 2>&1
+grep '^TL_POLICY propose' /dev/shmem/bg_pol_c.log | sed 's/^/BG_C_POLICY /'
+grep -q 'propose op=reboot arg=45063 rc=ok' /dev/shmem/bg_pol_c.log || { COK=0; echo "BG_C_BAD proposal not queued"; }
+wait_field proposals -gt "$(field "$C0" proposals)" 5 || { COK=0; echo "BG_C_BAD proposal not decided"; }
+sleep 3
+C1=$(cat $DEV 2>/dev/null)
+show BG_C_END "$C1"
+[ "$(field "$C1" last_verdict)" = reboot:rej_reboot_talking ] || { COK=0; echo "BG_C_BAD last_verdict=$(field "$C1" last_verdict)"; }
+want BG_C "$C1" rej_reboot_talking -eq $(( $(fn "$C0" rej_reboot_talking) + 1 )) || COK=0
+for k in accepted cmd_written frames_written sender_restarts acked; do
+    same BG_C "$C0" "$C1" $k || COK=0
+done
+# alarm_latched is printed in BG_C_END, not judged here: the verdict under test is rej_reboot_talking, and a transient
+# line incident at this read would not change it (judged once, in step b: the held battery bit is not latched)
+echo "BG_C_RC=$((1 - COK))"
+[ $COK = 1 ] || ALLOK=0
+
+# --- d. leave safe mode through the guard -------------------------------------------------------------------------------------
+DOK=1
+while [ $(( $(date +%s) - TB )) -lt 12 ]; do
+    sleep 1
+done
+D0=$(cat $DEV 2>/dev/null)
+show BG_D_START "$D0"
+$APP/tl_policy -p $DEV -c 70 -X safe_off -n 3 > /dev/shmem/bg_pol_d.log 2>&1
+grep '^TL_POLICY propose' /dev/shmem/bg_pol_d.log | sed 's/^/BG_D_POLICY /'
+grep -q 'propose op=safe_mode arg=0 rc=ok' /dev/shmem/bg_pol_d.log || { DOK=0; echo "BG_D_BAD proposal not queued"; }
+wait_field acked -gt "$(field "$D0" acked)" 10 || { DOK=0; echo "BG_D_BAD no ack"; }
+D1=$L
+show BG_D_ACK "$D1"
+[ "$(field "$D1" last_verdict)" = safe_mode:accept ] || { DOK=0; echo "BG_D_BAD last_verdict=$(field "$D1" last_verdict)"; }
+ack_matched BG_D "$D1" 0 || DOK=0
+want BG_D "$D1" node_period_ms -ne 1000 || DOK=0
+want BG_D "$D1" node_period_ms -gt 0 || DOK=0
+sleep 5
+D2=$(cat $DEV 2>/dev/null)
+show BG_D_NORMAL "$D2"
+NORM_FRAMES=$(( $(fn "$D2" frames_ok) - $(fn "$D1" frames_ok) ))
+SAFE5=$(( SAFE_FRAMES * 5 / 8 ))
+[ $SAFE5 -gt 0 ] || SAFE5=1
+echo "BG_D_COUNTS sensor_frames_normal=$NORM_FRAMES polls=5 sensor_frames_safe_scaled=$SAFE5 battery_frames_after=$(( $(fn "$D2" bat_frames) - $(fn "$D1" bat_frames) ))"
+[ $NORM_FRAMES -ge $(( SAFE5 * 5 )) ] || { DOK=0; echo "BG_D_BAD period did not return"; }
+want BG_D "$D2" bat_frames -gt "$(field "$D1" bat_frames)" || DOK=0
+echo "BG_D_RC=$((1 - DOK))"
+[ $DOK = 1 ] || ALLOK=0
+
+# --- e. kill tl_gw with a command in flight -----------------------------------------------------------------------------------
+EOK=1
+sleep 3 # more than the 2 s command gap after the safe_off accept
+E0=$(cat $DEV 2>/dev/null)
+show BG_E_START "$E0"
+GW=$(field "$E0" pid)
+SD=$(fn "$E0" last_cmd_seq)
+on -p 69 $APP/tl_propose -q $CMD -o ping -K "$GW" > /dev/shmem/bg_prop_e.log 2>&1
+sed 's/^/BG_E_PROPOSE /' /dev/shmem/bg_prop_e.log
+grep -q 'rc=ok kill=ok' /dev/shmem/bg_prop_e.log || { EOK=0; echo "BG_E_BAD propose or kill failed"; }
+NEW=""
+i=0
+while [ $i -lt 20 ]; do
+    sleep 1
+    E1=$(cat $DEV 2>/dev/null)
+    NEW=$(field "$E1" pid)
+    [ -n "$NEW" ] && [ "$NEW" != "$GW" ] && [ "$(field "$E1" guard_resumes)" = 1 ] && break
+    i=$((i + 1))
+done
+sleep 2
+E1=$(cat $DEV 2>/dev/null)
+show BG_E_AFTER "$E1"
+echo "BG_E_KILL old=$GW new=$(field "$E1" pid) polls=$i"
+[ -n "$(field "$E1" pid)" ] && [ "$(field "$E1" pid)" != "$GW" ] || { EOK=0; echo "BG_E_BAD no restart"; }
+want BG_E "$E1" guard_resumes -eq 1 || EOK=0
+[ "$(field "$E1" guard_restore)" = ok ] || { EOK=0; echo "BG_E_BAD guard_restore=$(field "$E1" guard_restore)"; }
+# finding 4 (review 2026-12-09): the command in flight at the kill is resumed, so the node's ack (it applied the ping) matches
+# in the new instance: nothing dropped, no stale ack, acked = before + 1, and the policy's view of the node survives
+want BG_E "$E1" inflight_dropped -eq 0 || EOK=0
+want BG_E "$E1" acks_stale -eq "$(fn "$E0" acks_stale)" || EOK=0
+want BG_E "$E1" acked -eq $(( $(fn "$E0" acked) + 1 )) || EOK=0
+want BG_E "$E1" node_mode -eq "$(fn "$E0" node_mode)" || EOK=0
+want BG_E "$E1" last_ack_seq -eq "$(fn "$E1" last_cmd_seq)" || EOK=0
+want BG_E "$E1" restarts_resumed -eq 1 || EOK=0
+for k in proposals accepted cmd_written frames_written; do
+    want BG_E "$E1" $k -eq $(( $(fn "$E0" $k) + 1 )) || EOK=0
+done
+for kv in $E0; do
+    case "$kv" in
+    rej_*=*) same BG_E "$E0" "$E1" "${kv%%=*}" || EOK=0 ;;
+    esac
+done
+want BG_E "$E1" seq_lost -eq 0 || EOK=0
+want BG_E "$E1" seq_unexpected -eq 0 || EOK=0
+# the next command after the gap: accepted, acked under cmd_seq = safe_off's + 2 (the in-flight one was not reused)
+sleep 3
+E2=$(cat $DEV 2>/dev/null)
+on -p 69 $APP/tl_propose -q $CMD -o ping > /dev/shmem/bg_prop_e2.log 2>&1
+sed 's/^/BG_E_PROPOSE /' /dev/shmem/bg_prop_e2.log
+wait_field acked -gt "$(field "$E2" acked)" 10 || { EOK=0; echo "BG_E_BAD no ack after the restart"; }
+E3=$L
+show BG_E_NEXT "$E3"
+WANT_SEQ=$(next_seq "$(next_seq "$SD")")
+echo "BG_E_SEQ safe_off=$SD next=$(field "$E3" last_cmd_seq) want=$WANT_SEQ"
+[ "$(field "$E3" last_cmd_seq)" = "$WANT_SEQ" ] || { EOK=0; echo "BG_E_BAD cmd_seq not continued"; }
+ack_matched BG_E "$E3" 0 || EOK=0
+echo "BG_E_RC=$((1 - EOK))"
+[ $EOK = 1 ] || ALLOK=0
+
+# --- f. whole run ---------------------------------------------------------------------------------------------------------------
+sleep 2
+LE=$(cat $DEV 2>/dev/null)
+echo "BG_END $LE"
+for k in seq_lost seq_unexpected overruns write_err node_unresponsive; do
+    want BG_END "$LE" $k -eq 0 || ALLOK=0
+done
+[ "$(errs_of "$LE")" != -999999 ] && [ "$(errs_of "$LE")" = "$(errs_of "$W0")" ] || { ALLOK=0; echo "BG_END_BAD err_* grew after the warm-up"; }
+if [ $FAKE = 1 ]; then
+    NC=$(grep -c '^TL_FAKENODE cmd ' /dev/shmem/bg_fn.log)
+    grep '^TL_FAKENODE cmd ' /dev/shmem/bg_fn.log | sed 's/^/BG_FAKENODE /'
+    echo "BG_FAKENODE_COUNT cmds=$NC frames_written=$(field "$LE" frames_written)"
+    [ "$NC" = "$(field "$LE" frames_written)" ] || { ALLOK=0; echo "BG_END_BAD fake node received $NC frames"; }
+fi
+echo "BOARDGUARD_SUMMARY a=$((1 - AOK)) b=$((1 - BOK)) c=$((1 - COK)) d=$((1 - DOK)) e=$((1 - EOK)) frames_ok=$(fn "$LE" frames_ok) seq_lost=$(fn "$LE" seq_lost) proposals=$(fn "$LE" proposals) accepted=$(fn "$LE" accepted) cmd_written=$(fn "$LE" cmd_written) frames_written=$(fn "$LE" frames_written) acked=$(fn "$LE" acked) rej_reboot_talking=$(fn "$LE" rej_reboot_talking) inflight_dropped=$(fn "$LE" inflight_dropped)"
+cat /dev/shmem/bg_gw.err 2>/dev/null | grep -i guard | sed 's/^/BG_GW_LOG /'
+slay slm </dev/null >/dev/null 2>&1
+sleep 1
+: > /dev/shmem/bg_done
+echo "BOARDGUARD_RC=$((1 - ALLOK))"
+)
+if [ ! -e /dev/shmem/bg_done ]; then
+    echo "BG_ABORTED the case ended before its last step"
+    slay slm </dev/null >/dev/null 2>&1
+    sleep 1
+    echo "BG_ABORTED_LEFT slm=$(pidin -p slm 2>/dev/null | grep -c slm) tl_gw=$(pidin -p tl_gw 2>/dev/null | grep -c tl_gw) tl_rx=$(pidin -p tl_rx 2>/dev/null | grep -c tl_rx)"
+    echo BOARDGUARD_RC=1
+fi

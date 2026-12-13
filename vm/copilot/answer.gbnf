@@ -1,0 +1,14 @@
+# tl_copilot answer format (llama.cpp GBNF grammar, passed with --grammar-file). The model can only emit this shape:
+# one JSON object, health word, 1 to 8 counter claims with integer values, 1 to 4 checks from a fixed list, and a
+# short note WITHOUT digits (so every number the model states sits in a field the verifier can check, lib/tl_verify.h).
+root   ::= "{" ws "\"health\":" ws health "," ws "\"claims\":" ws claims "," ws "\"checks\":" ws checks "," ws "\"note\":" ws note ws "}"
+health ::= "\"ok\"" | "\"degraded\"" | "\"critical\""
+claims ::= "[" ws claim ( "," ws claim ){0,7} ws "]"
+claim  ::= "{" ws "\"name\":" ws name "," ws "\"scope\":" ws scope "," ws "\"value\":" ws int ws "}"
+name   ::= "\"" ( "frames_ok" | "err_crc" | "err_cobs" | "err_short" | "err_oversize" | "err_version" | "err_length" | "seq_lost" | "seq_unexpected" | "alarms" | "sender_restarts" | "overruns" | "restarts_resumed" | "sync_discarded" | "input_err" | "input_stall" | "eof" ) "\""
+scope  ::= "\"total\"" | "\"window\""
+int    ::= "0" | [1-9] [0-9]{0,11}
+checks ::= "[" ws check ( "," ws check ){0,3} ws "]"
+check  ::= "\"" ( "cable_noise" | "board_reset" | "serial_port" | "frame_loss" | "protocol_version" | "none" ) "\""
+note   ::= "\"" [a-zA-Z ,.'()/-]{0,200} "\""
+ws     ::= [ \t\n]{0,4}

@@ -1,0 +1,7 @@
+build/
+*.o
+*.core
+mkqnximage.log
+__pycache__/
+# machine-local defaults for scripts/tl-env.ps1
+scripts/tl-env.local.ps1

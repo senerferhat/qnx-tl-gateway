@@ -1,0 +1,50 @@
+# Live board ring kill test, 2026-12-06 ~19:0x (attended run, the maintainer present), HEAD c30939f
+# Command: scripts/board-killtest.ps1 -Ring -Kills 20 (NUCLEO-H753ZI /dev/ttyACM0 -> QNX COM2 /dev/ser2 at 115200)
+# Filtered from the VM console log (qemu.out): RING_/KILL_ lines and slm messages.
+KILL_BEGIN mode=ring kills=20 interval=14
+KILL_START frames_ok=1233 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=21765 last_seq=22997 sync_discarded=17 alarms=0 overruns=0 restarts_resumed=0 pid=286742 input_err=0 eof=0
+slm: Component 'tl_gw' (pid 286742) terminated by uncaught signal 9
+RING_KILL n=1 old=286742 new=344086 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=2807 frames_after=2919
+slm: Component 'tl_gw' (pid 344086) terminated by uncaught signal 9
+RING_KILL n=2 old=344086 new=401430 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=4491 frames_after=4603
+slm: Component 'tl_gw' (pid 401430) terminated by uncaught signal 9
+RING_KILL n=3 old=401430 new=458774 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=6176 frames_after=6288
+slm: Component 'tl_gw' (pid 458774) terminated by uncaught signal 9
+RING_KILL n=4 old=458774 new=516118 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=7860 frames_after=7972
+slm: Component 'tl_gw' (pid 516118) terminated by uncaught signal 9
+RING_KILL n=5 old=516118 new=573462 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=9544 frames_after=9657
+slm: Component 'tl_gw' (pid 573462) terminated by uncaught signal 9
+RING_KILL n=6 old=573462 new=630806 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=11231 frames_after=11342
+slm: Component 'tl_gw' (pid 630806) terminated by uncaught signal 9
+RING_KILL n=7 old=630806 new=688150 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=12915 frames_after=13028
+slm: Component 'tl_gw' (pid 688150) terminated by uncaught signal 9
+RING_KILL n=8 old=688150 new=745494 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=14599 frames_after=14712
+slm: Component 'tl_gw' (pid 745494) terminated by uncaught signal 9
+RING_KILL n=9 old=745494 new=802838 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=16283 frames_after=16397
+slm: Component 'tl_gw' (pid 802838) terminated by uncaught signal 9
+RING_KILL n=10 old=802838 new=860182 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=17970 frames_after=18082
+slm: Component 'tl_gw' (pid 860182) terminated by uncaught signal 9
+RING_KILL n=11 old=860182 new=917526 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=19654 frames_after=19768
+slm: Component 'tl_gw' (pid 917526) terminated by uncaught signal 9
+RING_KILL n=12 old=917526 new=974870 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=21340 frames_after=21453
+slm: Component 'tl_gw' (pid 974870) terminated by uncaught signal 9
+RING_KILL n=13 old=974870 new=1032214 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=23024 frames_after=23137
+slm: Component 'tl_gw' (pid 1032214) terminated by uncaught signal 9
+RING_KILL n=14 old=1032214 new=1089558 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=24709 frames_after=24824
+slm: Component 'tl_gw' (pid 1089558) terminated by uncaught signal 9
+RING_KILL n=15 old=1089558 new=1146902 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=26396 frames_after=26509
+slm: Component 'tl_gw' (pid 1146902) terminated by uncaught signal 9
+RING_KILL n=16 old=1146902 new=1204246 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=28080 frames_after=28193
+slm: Component 'tl_gw' (pid 1204246) terminated by uncaught signal 9
+RING_KILL n=17 old=1204246 new=1261590 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=29765 frames_after=29878
+slm: Component 'tl_gw' (pid 1261590) terminated by uncaught signal 9
+RING_KILL n=18 old=1261590 new=1318934 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=31448 frames_after=31562
+slm: Component 'tl_gw' (pid 1318934) terminated by uncaught signal 9
+RING_KILL n=19 old=1318934 new=1376278 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=33133 frames_after=33246
+slm: Component 'tl_gw' (pid 1376278) terminated by uncaught signal 9
+RING_KILL n=20 old=1376278 new=1433622 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=34817 frames_after=34930
+KILL_END frames_ok=35493 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=21765 last_seq=57257 sync_discarded=17 alarms=0 overruns=0 restarts_resumed=20 pid=1433622 input_err=0 eof=0
+KILL_LOST=0
+KILL_RING kills=20 of=20 frames_ok=35493 seq_lost=0 overruns=0 restarts_resumed=20
+KILL_RC=0
+QNX qnx-tl-gateway 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64

@@ -1,0 +1,18 @@
+# Guard boot alone (scripts/qnx-vm.ps1 -Smoke -PostStart vm/post_start.guard -Marker GUARD_ALL_RC=0 -ExtraQemu '-smp 1'), 2026-12-08, on the same uncommitted tree with the GUARDKILL timing fix (lower bound: more than 2 s after the accept). Filtered console: RC lines and GUARDKILL lines.
+GUARD_RC=0
+FLOOD_RC=0
+UNRESP_RC=0
+GUARDKILL_BEFORE pid=3399701 proposals=1 accepted=1 acked=1 rej_safe_rate=0 guard_resumes=0
+GUARDKILL_AFTER pid=3514389 proposals=2 accepted=1 acked=1 rej_safe_rate=1 guard_resumes=1 guard_restore=ok inflight_dropped=0 last_verdict=safe_mode:rej_safe_rate
+GUARDKILL_GW tl_gw: guard: downlink /data/var/guard/k.down open
+GUARDKILL_GW tl_gw: ring /tl_ring_k: guard state restored from the current copy (resume 1, in flight dropped 0)
+GUARDKILL_GW tl_gw: guard proposal op=safe_mode arg=0 verdict=rej_safe_rate
+GUARDKILL_POLICY TL_POLICY propose op=safe_mode arg=0 rc=ok
+GUARDKILL_STATS frames_ok=122 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=0 last_seq=121 sync_discarded=1 alarms=1 sender_restarts=1 reset_cause=pin prev_fault=0 overruns=0 restarts_resumed=1 pid=3514389 input_err=0 eof=0 input_stall=0 guard=on proposals=3 accepted=2 cmd_written=2 frames_written=2 write_err=0 acked=2 ack_not_applied=0 acks_stale=0 retries=0 node_unresponsive=0 reboots_seen=0 reboots_cancelled=0 acks_dropped=0 input_alive=1 rej_opcode=0 rej_arg=0 rej_rate=0 rej_safe_rate=1 rej_reboot_talking=0 rej_reboot_alarm=0 rej_reboot_rate=0 rej_busy=0 rej_queue_full=0 rej_no_downlink=0 rej_reboot_blind=0 devctl_bad=0 node_mode=0 node_period_ms=10 node_rx_bad=0 last_verdict=safe_mode:accept rx_restarts=0 bat_frames=0 bat_mv=0 bat_ma=0 bat_soc=0 bat_temp_cdeg=0 bat_alarm_bits=0x0000 bat_alarm_edges=0 bat_bad=0 ring_wakes_bell=29 ring_wakes_deadline=16 guard_resumes=1 inflight_dropped=0 guard_restore=ok guard_save_err=0
+GUARDKILL_FAKENODE TL_FAKENODE cmd cmd_seq=44382 op=safe_mode arg=1 status=0 mode=1 period_ms=1000
+GUARDKILL_FAKENODE TL_FAKENODE cmd cmd_seq=44383 op=safe_mode arg=0 status=0 mode=0 period_ms=10
+GUARDKILL_RC=0
+BATTERY_RC=0
+HANG_RC=0
+GUARD_ALL_RC=0
+VM SMOKE PASSED (marker 'GUARD_ALL_RC=0')

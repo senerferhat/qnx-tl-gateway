@@ -1,0 +1,46 @@
+# One-off observation: what slm says when a component has no <SLM:type> on an image built with secpol.
+# NOT part of the gate. Run: scripts/qnx-vm.ps1 -Smoke -PostStart vm\post_start.secpoltype -Secpol open
+#   -Policy vm\secpol\tl.pol -Marker SECPOLTYPE_DONE. ksh syntax. Background: the merge of an earlier development branch saw slm refuse a
+# component ("No secpol type specified") on a leaked secpol build, which is why every vm/slm-*.xml sets <SLM:type>; that
+# observation had no saved log. Two configs, the same component with and without a type, each started by its own slm.
+#   slm  com.qnx.doc.neutrino.utilities/topic/s/slm.md (<SLM:type>; -v verbose)
+#   slog2info  com.qnx.doc.neutrino.utilities/topic/s/slog2info.md
+echo SECPOLTYPE_BEGIN
+mkdir -p /tmp/st
+SLP=$(whence -p sleep)
+echo "SECPOLTYPE_SLEEP $SLP"
+cat > /tmp/st/notype.xml <<EOF
+<?xml version="1.0"?>
+<SLM:system>
+    <SLM:component name="sleeper">
+        <SLM:command>$SLP</SLM:command>
+        <SLM:args>30</SLM:args>
+    </SLM:component>
+</SLM:system>
+EOF
+cat > /tmp/st/typed.xml <<EOF
+<?xml version="1.0"?>
+<SLM:system>
+    <SLM:component name="sleeper2">
+        <SLM:command>$SLP</SLM:command>
+        <SLM:type>tl_rx_t</SLM:type>
+        <SLM:args>31</SLM:args>
+    </SLM:component>
+</SLM:system>
+EOF
+echo "SECPOLTYPE_SECPOL $(ls /dev/secpolgenerate 2>&1 | head -1)"
+slm -v /tmp/st/notype.xml > /tmp/st/notype.out 2>&1 &
+sleep 4
+echo "SECPOLTYPE_NOTYPE sleepers=$(pidin -p sleep 2>/dev/null | grep -c 'sleep')"
+sed 's/^/SECPOLTYPE_NOTYPE_OUT /' /tmp/st/notype.out
+slay slm </dev/null >/dev/null 2>&1
+slay sleep </dev/null >/dev/null 2>&1
+sleep 1
+slm -v /tmp/st/typed.xml > /tmp/st/typed.out 2>&1 &
+sleep 4
+echo "SECPOLTYPE_TYPED sleepers=$(pidin -p sleep 2>/dev/null | grep -c 'sleep')"
+sed 's/^/SECPOLTYPE_TYPED_OUT /' /tmp/st/typed.out
+slay slm </dev/null >/dev/null 2>&1
+slay sleep </dev/null >/dev/null 2>&1
+slog2info 2>/dev/null | grep -i -e 'secpol type' -e 'slm' | tail -20 | sed 's/^/SECPOLTYPE_SLOG /'
+echo SECPOLTYPE_DONE

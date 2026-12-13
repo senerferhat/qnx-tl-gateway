@@ -1,0 +1,94 @@
+# Rehearsal run 2, 2026-12-07 19:02-19:07, HEAD c7f23b3, attended run, the maintainer at the board. Filtered console log. RESET window: no reset seen (see evidence.md).
+# Edited 2026-12-08: the per-kill restart time ('back in <= N s') was removed from every KILL line (counts only); nothing else changed.
+DEMO: tl_rx owns the serial port, tl_gw decodes from the ring (kill test)
+warm-up  t=1  frames 204  errors 0  lost 0
+warm-up  t=2  frames 312  errors 0  lost 0
+warm-up  t=3  frames 420  errors 0  lost 0
+warm-up  t=4  frames 530  errors 0  lost 0
+warm-up  t=5  frames 637  errors 0  lost 0
+warm-up  t=6  frames 745  errors 0  lost 0
+warm-up  t=7  frames 854  errors 0  lost 0
+warm-up  t=8  frames 961  errors 0  lost 0
+warm-up  t=9  frames 1067  errors 0  lost 0
+warm-up  t=10  frames 1175  errors 0  lost 0
+warm-up  t=11  frames 1284  errors 0  lost 0
+warm-up  t=12  frames 1394  errors 0  lost 0
+warm-up  t=13  frames 1506  errors 0  lost 0
+warm-up  t=14  frames 1612  errors 0  lost 0
+warm-up  t=15  frames 1722  errors 0  lost 0
+warm-up  t=16  frames 1830  errors 0  lost 0
+warm-up  t=17  frames 1935  errors 0  lost 0
+warm-up  t=18  frames 2040  errors 0  lost 0
+warm-up  t=19  frames 2145  errors 0  lost 0
+warm-up  t=20  frames 2249  errors 0  lost 0
+warm-up  t=21  frames 2354  errors 0  lost 0
+warm-up  t=22  frames 2458  errors 0  lost 0
+warm-up  t=23  frames 2563  errors 0  lost 0
+warm-up  t=24  frames 2667  errors 0  lost 0
+warm-up  t=25  frames 2772  errors 0  lost 0
+DEMO_WARMUP errors=0 seq_lost=0 seq_unexpected=0 sender_restarts=0
+DEMO: killing tl_gw 20 times, 7 s apart
+KILL 1: tl_gw pid 286742 -> 1110038, seq_lost 0
+KILL 2: tl_gw pid 1110038 -> 1191960, seq_lost 0
+KILL 3: tl_gw pid 1191960 -> 1277975, seq_lost 0
+KILL 4: tl_gw pid 1277975 -> 1368087, seq_lost 0
+KILL 5: tl_gw pid 1368087 -> 1450009, seq_lost 0
+KILL 6: tl_gw pid 1450009 -> 1540118, seq_lost 0
+KILL 7: tl_gw pid 1540118 -> 1626134, seq_lost 0
+KILL 8: tl_gw pid 1626134 -> 1712151, seq_lost 0
+KILL 9: tl_gw pid 1712151 -> 1794072, seq_lost 0
+KILL 10: tl_gw pid 1794072 -> 1884184, seq_lost 0
+KILL 11: tl_gw pid 1884184 -> 1970198, seq_lost 0
+KILL 12: tl_gw pid 1970198 -> 2052121, seq_lost 0
+KILL 13: tl_gw pid 2052121 -> 2138136, seq_lost 0
+KILL 14: tl_gw pid 2138136 -> 2224151, seq_lost 0
+KILL 15: tl_gw pid 2224151 -> 2310168, seq_lost 0
+KILL 16: tl_gw pid 2310168 -> 2396183, seq_lost 0
+KILL 17: tl_gw pid 2396183 -> 2486294, seq_lost 0
+KILL 18: tl_gw pid 2486294 -> 2572310, seq_lost 0
+KILL 19: tl_gw pid 2572310 -> 2658327, seq_lost 0
+KILL 20: tl_gw pid 2658327 -> 2740246, seq_lost 0
+20 of 20 kills - frames 19625 - lost 0
+DEMO: watching /dev/tl_live for alarms for 40 s (press RESET now)
+monitor  t=1  frames 19731  errors 0  lost 0
+monitor  t=2  frames 19836  errors 0  lost 0
+monitor  t=3  frames 19940  errors 0  lost 0
+monitor  t=4  frames 20046  errors 0  lost 0
+monitor  t=5  frames 20151  errors 0  lost 0
+monitor  t=6  frames 20255  errors 0  lost 0
+monitor  t=7  frames 20360  errors 0  lost 0
+monitor  t=8  frames 20465  errors 0  lost 0
+monitor  t=9  frames 20570  errors 0  lost 0
+monitor  t=10  frames 20674  errors 0  lost 0
+monitor  t=11  frames 20778  errors 0  lost 0
+monitor  t=12  frames 20882  errors 0  lost 0
+monitor  t=13  frames 20987  errors 0  lost 0
+monitor  t=14  frames 21092  errors 0  lost 0
+monitor  t=15  frames 21197  errors 0  lost 0
+monitor  t=16  frames 21300  errors 0  lost 0
+monitor  t=17  frames 21405  errors 0  lost 0
+monitor  t=18  frames 21510  errors 0  lost 0
+monitor  t=19  frames 21614  errors 0  lost 0
+monitor  t=20  frames 21719  errors 0  lost 0
+monitor  t=21  frames 21824  errors 0  lost 0
+monitor  t=22  frames 21928  errors 0  lost 0
+monitor  t=23  frames 22033  errors 0  lost 0
+monitor  t=24  frames 22138  errors 0  lost 0
+monitor  t=25  frames 22243  errors 0  lost 0
+monitor  t=26  frames 22348  errors 0  lost 0
+monitor  t=27  frames 22452  errors 0  lost 0
+monitor  t=28  frames 22556  errors 0  lost 0
+monitor  t=29  frames 22661  errors 0  lost 0
+monitor  t=30  frames 22766  errors 0  lost 0
+monitor  t=31  frames 22871  errors 0  lost 0
+monitor  t=32  frames 22975  errors 0  lost 0
+monitor  t=33  frames 23080  errors 0  lost 0
+monitor  t=34  frames 23185  errors 0  lost 0
+monitor  t=35  frames 23290  errors 0  lost 0
+monitor  t=36  frames 23394  errors 0  lost 0
+monitor  t=37  frames 23499  errors 0  lost 0
+monitor  t=38  frames 23604  errors 0  lost 0
+monitor  t=39  frames 23709  errors 0  lost 0
+monitor  t=40  frames 23814  errors 0  lost 0
+DEMO_MONITOR alarms=0 seq_lost_delta=0 seq_unexpected_delta=0 sender_restarts=0
+DEMO_RC=0

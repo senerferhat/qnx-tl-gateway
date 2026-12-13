@@ -1,0 +1,60 @@
+# Gate pipe case (gate.ps1, after the VM smoke): the live serial path without a board. Replaces vm/post_start.custom for that
+# run. QEMU gets '-chardev pipe,id=c2,path=/tmp/tlgw-c2-<pid> -serial chardev:c2', fed on the host by scripts/gate-com2-pipe.sh
+# (scripts/com2-pipe-feed.py synth: tl-proto v1 sensor frames, continuous sequence at the feeder's own fixed pace, no reset), so the stream shows up
+# on COM2 = /dev/ser2. tl_gw runs on /dev/ser2 the same way vm/post_start.board does. ksh syntax (QNX /bin/sh is ksh).
+#
+# Pre-open drain: the feeder starts writing as soon as QEMU opens the pipe, i.e. during boot. devc-ser8250 buffers COM2 in its
+# 16 KiB raw input buffer (-I 16384, vm/definitions.tl); once that is full, later bytes are dropped, so
+# the buffer would hand tl_gw old bytes followed by a gap (seen with the old tl_rx in experiment C, docs/evidence.md, 2026-12-06 late:
+# seq_lost=1355). tl_gw -i does not flush on open (src/tl_gw.c header), so a plain cat reads and discards whatever is buffered
+# for 2 s first and is then killed. The bytes after that are buffered without a gap until tl_gw opens the port; its start-up
+# sync drops the partial frame at the cut. Only shell utilities and existing tl_gw options; no new QNX API.
+#
+# Floor: a synth frame is 17 bytes on the wire (16-byte COBS frame + 0x00; docs/tl-proto-v1.md, com2-pipe-feed.py), so
+# the feeder's fixed pace puts about 6247 frames on the wire during the case's window. PIPE_FLOOR = 5000 (80 %) leaves
+# margin for the start-up sync, process start and an emulated guest; any real loss shows as seq_lost anyway.
+# Prints PIPE_STATS <line> and PIPE_RC=0 only if frames_ok >= PIPE_FLOOR and every err_* and seq_* counter is 0, else PIPE_RC=1.
+echo PIPE_BEGIN
+PIPE_WINDOW=60
+PIPE_FLOOR=5000
+
+OK=1
+if [ -e /dev/ser2 ]; then
+    cat /dev/ser2 >/dev/null </dev/null 2>&1 &
+    CPID=$!
+    sleep 2
+    kill -9 "$CPID" 2>/dev/null
+    wait "$CPID" 2>/dev/null
+
+    /data/var/app/tl_gw -i /dev/ser2 &
+    GPID=$!
+    sleep $PIPE_WINDOW
+    TL=$(cat /dev/tl 2>/dev/null)
+    kill -9 "$GPID" 2>/dev/null
+else
+    TL="no /dev/ser2"
+    OK=0
+fi
+echo "PIPE_STATS $TL"
+
+HAVE_FRAMES=0
+for kv in $TL; do
+    k=${kv%%=*}
+    v=${kv#*=}
+    case "$k" in
+    frames_ok)
+        HAVE_FRAMES=1
+        [ "$v" -ge $PIPE_FLOOR ] 2>/dev/null || OK=0
+        ;;
+    err_* | seq_*)
+        [ "$v" = 0 ] || OK=0
+        ;;
+    esac
+done
+[ $HAVE_FRAMES = 1 ] || OK=0
+
+if [ $OK = 1 ]; then
+    echo PIPE_RC=0
+else
+    echo PIPE_RC=1
+fi

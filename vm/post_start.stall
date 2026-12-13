@@ -1,0 +1,139 @@
+# Gate input stall case (gate.ps1, after the COM2 pipe case): the board goes quiet for a while without an input failure.
+# Replaces vm/post_start.custom for that run. Same setup as vm/post_start.pipe: QEMU gets '-chardev pipe,id=c2,path=<base>
+# -serial chardev:c2', fed on the host by scripts/gate-com2-pipe.sh with a PAUSE argument (scripts/com2-pipe-feed.py synth,
+# the feeder's own fixed pace, continuous sequence, no reset). The guest asks for the pause itself: it writes 'P' to /dev/ser2, which reaches the
+# feeder on <base>.out, and the feeder then sends nothing for PAUSE seconds (the gate uses 6, at least 4) and goes on where it
+# stopped. So the pause comes after a clean warm-up, whatever the image build and boot took.
+# tl_gw runs in direct mode on /dev/ser2 with -S 2 (the default threshold, given explicitly): its serial read returns after
+# 0.5 s without a byte (src/tl_gw.c serial_setup), so the stall shows once the 2 s threshold is passed (checked at the next
+# read timeout) as input_stall=1 with one
+# alarm, and the first byte after the pause sets input_stall=0. A tl_watch armed before the pause must get that alarm with
+# input_stall=1 in its line (the existing alarm/notify path). Only shell utilities and existing program options; no new QNX API.
+# Pre-open drain as in vm/post_start.pipe (2 s cat of /dev/ser2, then killed).
+# Prints STALL_BEFORE <line>, STALL_DURING seen=0|1 <line>, STALL_AFTER seen=0|1, STALL_WATCH seen=0|1, STALL_STATS <line>,
+# and STALL_RC=0 only if: alarms rose by exactly 1 from STALL_BEFORE to STALL_STATS, input_stall was 0 before, 1 during and
+# 0 at the end, tl_watch saw the alarm, frames_ok grew, input_err=0, and every err_* and seq_* counter is 0. ksh syntax.
+echo STALL_BEGIN
+STALL_WARM=10
+
+field_of_line() {
+    _v=""
+    for kv in $2; do
+        case "$kv" in
+        "$1"=*) _v=${kv#*=} ;;
+        esac
+    done
+    echo "$_v"
+}
+
+OK=1
+SB=""
+SD=""
+SA=""
+SEEN=0
+ENDED=0
+WSEEN=0
+if [ -e /dev/ser2 ]; then
+    cat /dev/ser2 >/dev/null </dev/null 2>&1 &
+    CPID=$!
+    sleep 2
+    kill -9 "$CPID" 2>/dev/null
+    wait "$CPID" 2>/dev/null
+
+    /data/var/app/tl_gw -n /dev/tl_stall -i /dev/ser2 -S 2 &
+    GPID=$!
+    sleep $STALL_WARM
+    SB=$(cat /dev/tl_stall 2>/dev/null)
+    echo "STALL_BEFORE $SB"
+
+    W_OUT=/dev/shmem/tl_stall_watch.txt
+    : >$W_OUT
+    /data/var/app/tl_watch -p /dev/tl_stall -c 1 -t 40 >$W_OUT 2>&1 &
+    WPID=$!
+    i=0
+    while [ $i -lt 10 ]; do
+        case "$(cat $W_OUT 2>/dev/null)" in
+        *TL_WATCH_ARMED*) break ;;
+        esac
+        i=$((i + 1))
+        sleep 1
+    done
+
+    echo P >/dev/ser2
+    i=0
+    while [ $i -lt 12 ]; do
+        sleep 1
+        SD=$(cat /dev/tl_stall 2>/dev/null)
+        case " $SD " in
+        *" input_stall=1 "*)
+            SEEN=1
+            break
+            ;;
+        esac
+        i=$((i + 1))
+    done
+    echo "STALL_DURING seen=$SEEN $SD"
+
+    i=0
+    while [ $i -lt 20 ]; do
+        sleep 1
+        case " $(cat /dev/tl_stall 2>/dev/null) " in
+        *" input_stall=0 "*)
+            ENDED=1
+            break
+            ;;
+        esac
+        i=$((i + 1))
+    done
+    echo "STALL_AFTER seen=$ENDED"
+    sleep 5
+    SA=$(cat /dev/tl_stall 2>/dev/null)
+
+    kill -9 "$WPID" 2>/dev/null
+    case "$(cat $W_OUT 2>/dev/null)" in
+    *"TL_ALARM n=1 "*" input_stall=1"*) WSEEN=1 ;;
+    esac
+    echo "STALL_WATCH seen=$WSEEN"
+    kill -9 "$GPID" 2>/dev/null
+else
+    SA="no /dev/ser2"
+    OK=0
+fi
+echo "STALL_STATS $SA"
+
+AB=$(field_of_line alarms "$SB")
+AA=$(field_of_line alarms "$SA")
+FB=$(field_of_line frames_ok "$SB")
+FA=$(field_of_line frames_ok "$SA")
+[ "$(field_of_line input_stall "$SB")" = 0 ] || OK=0
+[ "$(field_of_line input_stall "$SA")" = 0 ] || OK=0
+[ "$(field_of_line input_err "$SA")" = 0 ] || OK=0
+[ $SEEN = 1 ] || OK=0
+[ $ENDED = 1 ] || OK=0
+[ $WSEEN = 1 ] || OK=0
+if [ -n "$AB" ] && [ -n "$AA" ]; then
+    [ $((AA - AB)) = 1 ] || OK=0
+else
+    OK=0
+fi
+if [ -n "$FB" ] && [ -n "$FA" ]; then
+    [ "$FA" -gt "$FB" ] 2>/dev/null || OK=0
+else
+    OK=0
+fi
+for kv in $SA; do
+    k=${kv%%=*}
+    v=${kv#*=}
+    case "$k" in
+    err_* | seq_*)
+        [ "$v" = 0 ] || OK=0
+        ;;
+    esac
+done
+echo "STALL_ALARMS before=$AB after=$AA"
+
+if [ $OK = 1 ]; then
+    echo STALL_RC=0
+else
+    echo STALL_RC=1
+fi

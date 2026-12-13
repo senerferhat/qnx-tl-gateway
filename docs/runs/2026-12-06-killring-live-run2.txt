@@ -1,0 +1,49 @@
+# Live ring kill test run 2 on 6e2567a (attended run, 2026-12-06 evening). Filtered console log.
+KILL_BEGIN mode=ring kills=20 interval=14
+KILL_START frames_ok=1188 err_crc=10 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=7 seq_unexpected=0 first_seq=2807 last_seq=4001 sync_discarded=17 alarms=3 overruns=0 restarts_resumed=0 pid=286742 input_err=0 eof=0
+slm: Component 'tl_gw' (pid 286742) terminated by uncaught signal 9
+RING_KILL n=1 old=286742 new=344086 polls=1 seq_lost_before=7 seq_lost_after=7 frames_before=2698 frames_after=2807
+slm: Component 'tl_gw' (pid 344086) terminated by uncaught signal 9
+RING_KILL n=2 old=344086 new=401430 polls=1 seq_lost_before=7 seq_lost_after=7 frames_before=4316 frames_after=4424
+slm: Component 'tl_gw' (pid 401430) terminated by uncaught signal 9
+RING_KILL n=3 old=401430 new=458774 polls=1 seq_lost_before=7 seq_lost_after=7 frames_before=5935 frames_after=6044
+slm: Component 'tl_gw' (pid 458774) terminated by uncaught signal 9
+RING_KILL n=4 old=458774 new=516118 polls=1 seq_lost_before=7 seq_lost_after=7 frames_before=7554 frames_after=7664
+slm: Component 'tl_gw' (pid 516118) terminated by uncaught signal 9
+RING_KILL n=5 old=516118 new=573462 polls=1 seq_lost_before=7 seq_lost_after=7 frames_before=9173 frames_after=9281
+slm: Component 'tl_gw' (pid 573462) terminated by uncaught signal 9
+RING_KILL n=6 old=573462 new=630806 polls=1 seq_lost_before=7 seq_lost_after=7 frames_before=10791 frames_after=10899
+slm: Component 'tl_gw' (pid 630806) terminated by uncaught signal 9
+RING_KILL n=7 old=630806 new=688150 polls=1 seq_lost_before=7 seq_lost_after=7 frames_before=12410 frames_after=12518
+slm: Component 'tl_gw' (pid 688150) terminated by uncaught signal 9
+RING_KILL n=8 old=688150 new=745494 polls=1 seq_lost_before=7 seq_lost_after=7 frames_before=14027 frames_after=14135
+slm: Component 'tl_gw' (pid 745494) terminated by uncaught signal 9
+RING_KILL n=9 old=745494 new=802838 polls=1 seq_lost_before=7 seq_lost_after=7 frames_before=15645 frames_after=15753
+slm: Component 'tl_gw' (pid 802838) terminated by uncaught signal 9
+RING_KILL n=10 old=802838 new=860182 polls=1 seq_lost_before=7 seq_lost_after=7 frames_before=17263 frames_after=17371
+slm: Component 'tl_gw' (pid 860182) terminated by uncaught signal 9
+RING_KILL n=11 old=860182 new=917526 polls=1 seq_lost_before=7 seq_lost_after=7 frames_before=18883 frames_after=18992
+slm: Component 'tl_gw' (pid 917526) terminated by uncaught signal 9
+RING_KILL n=12 old=917526 new=974870 polls=1 seq_lost_before=7 seq_lost_after=7 frames_before=20502 frames_after=20610
+slm: Component 'tl_gw' (pid 974870) terminated by uncaught signal 9
+RING_KILL n=13 old=974870 new=1032214 polls=1 seq_lost_before=7 seq_lost_after=7 frames_before=22119 frames_after=22228
+slm: Component 'tl_gw' (pid 1032214) terminated by uncaught signal 9
+RING_KILL n=14 old=1032214 new=1089558 polls=1 seq_lost_before=7 seq_lost_after=7 frames_before=23739 frames_after=23847
+slm: Component 'tl_gw' (pid 1089558) terminated by uncaught signal 9
+RING_KILL n=15 old=1089558 new=1146902 polls=1 seq_lost_before=7 seq_lost_after=7 frames_before=25357 frames_after=25466
+slm: Component 'tl_gw' (pid 1146902) terminated by uncaught signal 9
+RING_KILL n=16 old=1146902 new=1204246 polls=1 seq_lost_before=7 seq_lost_after=7 frames_before=26974 frames_after=27083
+slm: Component 'tl_gw' (pid 1204246) terminated by uncaught signal 9
+RING_KILL n=17 old=1204246 new=1261590 polls=1 seq_lost_before=7 seq_lost_after=7 frames_before=28593 frames_after=28702
+slm: Component 'tl_gw' (pid 1261590) terminated by uncaught signal 9
+RING_KILL n=18 old=1261590 new=1318934 polls=1 seq_lost_before=7 seq_lost_after=7 frames_before=30211 frames_after=30320
+slm: Component 'tl_gw' (pid 1318934) terminated by uncaught signal 9
+RING_KILL n=19 old=1318934 new=1376278 polls=1 seq_lost_before=7 seq_lost_after=7 frames_before=31830 frames_after=31938
+slm: Component 'tl_gw' (pid 1376278) terminated by uncaught signal 9
+RING_KILL n=20 old=1376278 new=1433622 polls=1 seq_lost_before=7 seq_lost_after=7 frames_before=33448 frames_after=33557
+KILL_END frames_ok=34097 err_crc=10 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=7 seq_unexpected=0 first_seq=2807 last_seq=36910 sync_discarded=17 alarms=3 overruns=0 restarts_resumed=20 pid=1433622 input_err=0 eof=0
+KILL_LOST=0
+KILL_COUNT_CHECK frames_growth=32909 seq_growth_mod=32909
+KILL_RING kills=20 of=20 frames_ok=34097 seq_lost=7 overruns=0 restarts_resumed=20
+KILL_RC=0
+QNX qnx-tl-gateway 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64

@@ -1,0 +1,73 @@
+# COM2 start-up experiments, 2026-12-06. No board: QEMU COM2 fed through a pipe chardev by
+# scripts/com2-pipe-feed.py from tests/data/board-2026-12-06-110s.bin at the feeder's fixed pace, lossy (non-blocking, 4 KiB pipe), started
+# before the guest boots. echo = bytes the guest sent back to the 'board'. Filtered console lines.
+
+## A. Old image ('devc-ser8250 -e 3f8,4 -b 115200 2f8,3'), old tl_rx, paced blocking feeder (post_start: stty, slm-ring-board.xml)
+EXP_STTY_BEFORE Name: /dev/ser2 Type: serial Opens: 1 +hupcl +cread -clocal +isig +icanon +iexten +echo +echoe -echok +echoke -echonl +echoctl -noflsh -flusho -ignbrk +brkint -ignpar -parmrk -istrip -inlcr -igncr +icrnl +imaxbel +opost +onlcr +isflow +osflow -ihflow -ohflow ... baud=115200 rows=0,0
+EXP_WARMUP frames_ok=1242 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=54537 last_seq=55778 sync_discarded=3 alarms=0 overruns=0 restarts_resumed=0 pid=282646 input_err=0 eof=0
+EXP_LATER frames_ok=2566 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=54537 last_seq=57102 sync_discarded=3 alarms=0 overruns=0 restarts_resumed=0 pid=282646 input_err=0 eof=0
+EXP_STTY_AFTER Name: /dev/ser2 Type: serial Opens: 2 +hupcl +cread +clocal -isig -icanon -iexten -echo +echoe -echok +echoke -echonl +echoctl -noflsh -flusho -ignbrk -brkint -ignpar -parmrk -istrip -inlcr -igncr -icrnl +imaxbel -opost +onlcr +isflow -osflow -ihflow -ohflow ... baud=115200 rows=0,0
+echo bytes (hex):  11 13 11
+
+## B. Old image, old tl_rx, lossy feeder
+EXP_EARLY frames_ok=206 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=54450 last_seq=54655 sync_discarded=2 alarms=0 overruns=0 restarts_resumed=0 pid=274454 input_err=0 eof=0
+EXP_WARMUP frames_ok=1253 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=54450 last_seq=55702 sync_discarded=2 alarms=0 overruns=0 restarts_resumed=0 pid=274454 input_err=0 eof=0
+EXP_LATER frames_ok=2508 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=54450 last_seq=56957 sync_discarded=2 alarms=0 overruns=0 restarts_resumed=0 pid=274454 input_err=0 eof=0
+EXP_STTY_AFTER Name: /dev/ser2 Type: serial Opens: 2 +hupcl +cread +clocal -isig -icanon -iexten -echo +echoe -echok +echoke -echonl +echoctl -noflsh -flusho -ignbrk -brkint -ignpar -parmrk -istrip -inlcr -igncr -icrnl +imaxbel -opost +onlcr +isflow -osflow -ihflow -ohflow ... baud=115200 rows=0,0
+t=2 dropped=450
+feed sent 87031 dropped 450
+echo bytes (hex):  11 13 11 13
+
+## C. New image ('-E -F -I 16384' for COM2), OLD tl_rx (no tcflush), lossy feeder, vm/post_start.killring with KILLS=2 INTERVAL=5
+KILL_BEGIN mode=ring kills=2 interval=5
+COM2_STTY Name: /dev/ser2 Type: serial Opens: 1 +hupcl +cread -clocal -isig -icanon -iexten -echo -echoe -echok -echoke -echonl -echoctl -noflsh -flusho -ignbrk -brkint -ignpar -parmrk -istrip -inlcr -igncr -icrnl +imaxbel -opost +onlcr -isflow -osflow -ihflow -ohflow ... baud=115200 rows=0,0
+KILL_WARMUP_T t=1 frames_ok=1169 errs=2 seq_lost=1355 sync_discarded=14
+KILL_WARMUP_T t=2 frames_ok=1274 errs=2 seq_lost=1355 sync_discarded=14
+KILL_WARMUP_T t=3 frames_ok=1380 errs=2 seq_lost=1355 sync_discarded=14
+KILL_WARMUP_T t=4 frames_ok=1486 errs=2 seq_lost=1355 sync_discarded=14
+KILL_WARMUP_T t=5 frames_ok=1593 errs=2 seq_lost=1355 sync_discarded=14
+KILL_WARMUP_T t=6 frames_ok=1699 errs=2 seq_lost=1355 sync_discarded=14
+KILL_WARMUP_T t=7 frames_ok=1805 errs=2 seq_lost=1355 sync_discarded=14
+KILL_WARMUP_T t=8 frames_ok=1912 errs=2 seq_lost=1355 sync_discarded=14
+KILL_WARMUP_T t=9 frames_ok=2018 errs=2 seq_lost=1355 sync_discarded=14
+KILL_WARMUP_T t=10 frames_ok=2124 errs=2 seq_lost=1355 sync_discarded=14
+KILL_WARMUP frames_ok=2126 err_crc=0 err_cobs=2 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=1355 seq_unexpected=0 first_seq=52152 last_seq=55632 sync_discarded=14 alarms=2 overruns=0 restarts_resumed=0 pid=294934 input_err=0 eof=0
+KILL_WARMUP_ERRS=2 seq_lost=1355 seq_unexpected=0
+KILL_START frames_ok=2126 err_crc=0 err_cobs=2 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=1355 seq_unexpected=0 first_seq=52152 last_seq=55632 sync_discarded=14 alarms=2 overruns=0 restarts_resumed=0 pid=294934 input_err=0 eof=0
+RING_KILL n=1 old=294934 new=684054 polls=1 seq_lost_before=1355 seq_lost_after=1355 frames_before=2653 frames_after=2758
+RING_KILL n=2 old=684054 new=741398 polls=1 seq_lost_before=1355 seq_lost_after=1355 frames_before=3281 frames_after=3386
+KILL_END frames_ok=3909 err_crc=0 err_cobs=2 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=1355 seq_unexpected=0 first_seq=52152 last_seq=57415 sync_discarded=14 alarms=2 overruns=0 restarts_resumed=2 pid=741398 input_err=0 eof=0
+KILL_LOST=0
+KILL_COUNT_CHECK frames_growth=1783 seq_growth_mod=1783
+KILL_RING kills=2 of=2 frames_ok=3909 seq_lost=1355 overruns=0 restarts_resumed=2
+KILL_RC=1
+t=2 dropped=423
+feed sent 93915 dropped 423
+echo bytes: 0
+
+## D. New image, new tl_rx (IXON|IXOFF cleared, tcflush TCIFLUSH at first open), lossy feeder, same killring script
+KILL_BEGIN mode=ring kills=2 interval=5
+COM2_STTY Name: /dev/ser2 Type: serial Opens: 1 +hupcl +cread -clocal -isig -icanon -iexten -echo -echoe -echok -echoke -echonl -echoctl -noflsh -flusho -ignbrk -brkint -ignpar -parmrk -istrip -inlcr -igncr -icrnl +imaxbel -opost +onlcr -isflow -osflow -ihflow -ohflow ... baud=115200 rows=0,0
+KILL_WARMUP_T t=1 frames_ok=205 errs=0 seq_lost=0 sync_discarded=3
+KILL_WARMUP_T t=2 frames_ok=311 errs=0 seq_lost=0 sync_discarded=3
+KILL_WARMUP_T t=3 frames_ok=417 errs=0 seq_lost=0 sync_discarded=3
+KILL_WARMUP_T t=4 frames_ok=523 errs=0 seq_lost=0 sync_discarded=3
+KILL_WARMUP_T t=5 frames_ok=629 errs=0 seq_lost=0 sync_discarded=3
+KILL_WARMUP_T t=6 frames_ok=736 errs=0 seq_lost=0 sync_discarded=3
+KILL_WARMUP_T t=7 frames_ok=841 errs=0 seq_lost=0 sync_discarded=3
+KILL_WARMUP_T t=8 frames_ok=947 errs=0 seq_lost=0 sync_discarded=3
+KILL_WARMUP_T t=9 frames_ok=1053 errs=0 seq_lost=0 sync_discarded=3
+KILL_WARMUP_T t=10 frames_ok=1159 errs=0 seq_lost=0 sync_discarded=3
+KILL_WARMUP frames_ok=1160 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=54435 last_seq=55594 sync_discarded=3 alarms=0 overruns=0 restarts_resumed=0 pid=294934 input_err=0 eof=0
+KILL_WARMUP_ERRS=0 seq_lost=0 seq_unexpected=0
+KILL_START frames_ok=1160 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=54435 last_seq=55594 sync_discarded=3 alarms=0 overruns=0 restarts_resumed=0 pid=294934 input_err=0 eof=0
+RING_KILL n=1 old=294934 new=684054 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=1694 frames_after=1800
+RING_KILL n=2 old=684054 new=741398 polls=1 seq_lost_before=0 seq_lost_after=0 frames_before=2326 frames_after=2431
+KILL_END frames_ok=2953 err_crc=0 err_cobs=0 err_short=0 err_oversize=0 err_version=0 err_length=0 seq_lost=0 seq_unexpected=0 first_seq=54435 last_seq=57387 sync_discarded=3 alarms=0 overruns=0 restarts_resumed=2 pid=741398 input_err=0 eof=0
+KILL_LOST=0
+KILL_COUNT_CHECK frames_growth=1793 seq_growth_mod=1793
+KILL_RING kills=2 of=2 frames_ok=2953 seq_lost=0 overruns=0 restarts_resumed=2
+KILL_RC=0
+t=2 dropped=288
+feed sent 93783 dropped 288
+echo bytes: 0

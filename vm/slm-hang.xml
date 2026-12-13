@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<!--
+  SLM configuration for the gate's HANG case (vm/post_start.guard). Put into the image as /data/var/app/slm-hang.xml
+  by scripts/qnx-vm.ps1 (all vm/slm-*.xml).
+  slm launches ONLY tl_gw here: tl_rx is launched and heartbeat-monitored by plms (vm/plms-tl.conf), so the two supervisors
+  never manage the same process. tl_gw -r retries the ring attach every second until tl_rx has formatted it, so no
+  dependency between the two supervisors is needed. tl_gw is restarted at once if it dies (repair restart, backoff 0); the
+  case checks that it did NOT die (same pid before and after the tl_rx restart).
+  Evidence (local QNX doc library, read only, cited not copied):
+    slm (<SLM:waitfor wait="pathname">, <SLM:repair> restart, backoff)   com.qnx.doc.neutrino.utilities/topic/s/slm.md
+  Security type of every component (<SLM:type>, slm.md section "<SLM:type>"): set always, so a component starts the same
+  way on an image built with secpol (where slm refused a component without a type: "No secpol type specified", observed
+  on a leaked secpol build, merge of an earlier development branch; reproduced with a log in docs/runs/2026-12-08-secpol-notype.txt) and without it. tl_gw_t / tl_rx_t are declared in vm/secpol/tl.pol.
+-->
+<SLM:system>
+    <SLM:component name="tl_gw_hb">
+        <SLM:command>/data/var/app/tl_gw</SLM:command>
+        <SLM:type>tl_gw_t</SLM:type>
+        <SLM:args>-n /dev/tl_hb -r /tl_ring_hb -S 1</SLM:args>
+        <SLM:waitfor wait="pathname">/dev/tl_hb</SLM:waitfor>
+        <SLM:repair backoff="0">restart</SLM:repair>
+    </SLM:component>
+</SLM:system>

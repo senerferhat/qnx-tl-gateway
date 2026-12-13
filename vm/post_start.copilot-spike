@@ -1,0 +1,8 @@
+#!/bin/sh
+# tl_copilot feasibility spike: does QNX's llama.cpp port (apk 0.0.9006-r1) answer one prompt inside our QNX 8.0 VM, offline?
+# Run by scripts/copilot-vm.ps1 -Smoke -PostStart vm/post_start.copilot-spike. Marker: SPIKE_RC=0 (pass -Marker SPIKE_RC=0) if llama-completion
+# exited 0 and printed a non-empty answer. Counts only, no timing figures (licence decision). Body: vm/copilot/spike.sh.
+echo "SPIKE_BEGIN"
+uname -a
+sh /data/var/app/copilot/spike.sh
+echo "COPILOT_END"

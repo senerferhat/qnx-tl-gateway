@@ -1,0 +1,32 @@
+# Opt-in board smoke (scripts/board-smoke.ps1), NOT part of the default gate. Replaces vm/post_start.custom for that run.
+# Needs QEMU started with '-serial /dev/ttyACM0' so the NUCLEO stream shows up as /dev/ser2. ksh syntax (QNX /bin/sh is ksh).
+# Prints BOARD_RC=0 only if frames_ok >= 9000 and every err_* and seq_* counter is 0, else BOARD_RC=1.
+echo BOARD_BEGIN
+
+/data/var/app/tl_gw -i /dev/ser2 &
+sleep 100
+TL=$(cat /dev/tl 2>/dev/null)
+echo "BOARD_STATS $TL"
+
+OK=1
+HAVE_FRAMES=0
+for kv in $TL; do
+    k=${kv%%=*}
+    v=${kv#*=}
+    case "$k" in
+    frames_ok)
+        HAVE_FRAMES=1
+        [ "$v" -ge 9000 ] 2>/dev/null || OK=0
+        ;;
+    err_* | seq_*)
+        [ "$v" = 0 ] || OK=0
+        ;;
+    esac
+done
+[ $HAVE_FRAMES = 1 ] || OK=0
+
+if [ $OK = 1 ]; then
+    echo BOARD_RC=0
+else
+    echo BOARD_RC=1
+fi

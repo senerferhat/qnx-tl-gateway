@@ -1,0 +1,28 @@
+# slm without <SLM:type> on an image built with secpol (the merge's 'No secpol type' observation, now with a log)
+# 2026-12-08. Command: scripts/qnx-vm.ps1 -Smoke -PostStart vm/post_start.secpoltype -Secpol open -Policy vm/secpol/tl.pol -Marker SECPOLTYPE_DONE
+# Filtered console (SECPOLTYPE lines); slog2info lines cut to the message (timestamps removed). Result: no type -> refused, 0 started; typed (tl_rx_t) -> 1 started.
+SECPOLTYPE_BEGIN
+SECPOLTYPE_SLEEP /proc/boot/sleep
+SECPOLTYPE_SECPOL control
+SECPOLTYPE_NOTYPE sleepers=0
+SECPOLTYPE_NOTYPE_OUT slm: Component 'sleeper': No secpol type specified
+SECPOLTYPE_NOTYPE_OUT slm: Error while starting component 'sleeper': Security type invalid
+SECPOLTYPE_TYPED sleepers=1
+SECPOLTYPE_SLOG slm: [COMMAND] startup 'all'
+SECPOLTYPE_SLOG slm: Component 'sleeper': Mark active
+SECPOLTYPE_SLOG slm: [START] Component 'sleeper'
+SECPOLTYPE_SLOG slm: Component 'sleeper': No secpol type specified
+SECPOLTYPE_SLOG slm: Error while starting component 'sleeper': Security type invalid
+SECPOLTYPE_SLOG slm: Component 'sleeper': Mark inactive (error starting)
+SECPOLTYPE_SLOG slm: [COMMAND] shutdown 'all'
+SECPOLTYPE_SLOG slm: [TERMINATE]
+SECPOLTYPE_SLOG slm: [COMMAND] startup 'all'
+SECPOLTYPE_SLOG slm: Component 'sleeper2': Mark active
+SECPOLTYPE_SLOG slm: [START] Component 'sleeper2'
+SECPOLTYPE_SLOG slm: [COMMAND] shutdown 'all'
+SECPOLTYPE_SLOG slm: Component 'sleeper2': Mark inactive (shutdown)
+SECPOLTYPE_SLOG slm: [STOP] Component 'sleeper2'
+SECPOLTYPE_SLOG slm: [STOP] Component 'sleeper2'
+SECPOLTYPE_SLOG slm: [DEATH] Component 'sleeper2'
+SECPOLTYPE_SLOG slm: [TERMINATE]
+SECPOLTYPE_DONE
